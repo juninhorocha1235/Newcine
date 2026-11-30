@@ -387,6 +387,14 @@
   .toast.err{border-color:rgba(239,68,68,.55)}
   .toast.ok{border-color:rgba(34,197,94,.55);background:#102019}
 
+  /* ---------- fullscreen web ---------- */
+  .webfs{position:fixed;left:max(16px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top,0px) + 14px);z-index:310;
+    display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:999px;
+    background:rgba(16,19,29,.9);border:1px solid rgba(255,255,255,.16);color:#e8ecf8;font-weight:800;font-size:12.5px;
+    backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,.45);transition:.15s}
+  .webfs:hover{background:rgba(47,155,240,.22);border-color:rgba(47,155,240,.55)}
+  .webfs svg{width:16px;height:16px}
+
   .rotate-hint{position:fixed;inset:0;z-index:200;background:radial-gradient(700px 400px at 50% 30%,rgba(47,155,240,.18),transparent 60%),#05060a;display:none;align-items:center;justify-content:center;padding:28px;text-align:center}
   .rotate-hint .rh{max-width:340px}
   .rotate-hint svg{width:64px;height:64px;margin:0 auto 18px;color:#cfe8ff;animation:rhr 2.2s ease-in-out infinite}
@@ -407,6 +415,8 @@
     .nav a svg{width:15px;height:15px}
     .topsearch{min-width:0;width:170px;padding:7px 12px}
     .icbtn{width:36px;height:36px;border-radius:10px}
+    .webfs{padding:7px 11px;font-size:11px;top:calc(env(safe-area-inset-top,0px) + 10px);left:max(10px,env(safe-area-inset-left))}
+    .webfs svg{width:14px;height:14px}
     .page{padding:12px 14px 40px}
     .section-title h1{font-size:20px}
     .live-layout{grid-template-columns:280px minmax(0,1fr);gap:12px}
@@ -481,6 +491,11 @@
 </head>
 <body>
 
+<button id="webFs" class="webfs hidden" type="button" title="Entrar em tela cheia" aria-label="Entrar em tela cheia">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+  <span>Tela cheia</span>
+</button>
+
 <div id="login" class="login">
   <div class="login-card">
     <div class="login-brand"><span class="mark">N</span><b>Newcine</b></div>
@@ -521,6 +536,9 @@
     </button>
     <button class="icbtn live-only" id="btnLogout" title="Sair">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+    </button>
+    <button class="icbtn hidden" id="btnWebFs" title="Entrar em tela cheia" aria-label="Entrar em tela cheia">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
     </button>
     <button class="icbtn" id="btnMaratona" title="Minha Maratona">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
@@ -817,12 +835,14 @@
     const err = document.getElementById("lgErr");
     if (err) err.textContent = msg || "";
     renderAuthUI();
+    syncWebFull();
     setTimeout(() => { const c = document.getElementById("lgCode"); if (c && !c.value) try { c.focus(); } catch (e) {} }, 60);
   }
   function hideLogin() {
     const lg = document.getElementById("login");
     if (lg) lg.classList.add("hidden");
     state.authReady = true;
+    syncWebFull();
   }
   function authError(msg) { const err = document.getElementById("lgErr"); if (err) err.textContent = msg || ""; }
   async function findAccount(code) {
@@ -1022,6 +1042,60 @@
     } catch (e) {}
   }
 
+  /* ---------------- tela cheia no navegador ---------------- */
+  function isWebBrowser() {
+    try {
+      if (window.NCDevice) return false;
+      const ua = navigator.userAgent || "";
+      if (/\bwv\b/i.test(ua)) return false;
+      return true;
+    } catch (e) { return false; }
+  }
+  function fullscreenEl() {
+    return document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement || null;
+  }
+  function canWebFullscreen() {
+    const el = document.documentElement;
+    return !!(el && (el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen));
+  }
+  function syncWebFull() {
+    const fs = document.getElementById("webFs");
+    const tb = document.getElementById("btnWebFs");
+    const show = isWebBrowser() && canWebFullscreen() && !fullscreenEl();
+    const login = document.getElementById("login");
+    const onLogin = !login || !login.classList.contains("hidden");
+    if (fs) fs.classList.toggle("hidden", !(show && (onLogin || !state.route)));
+    if (tb) tb.classList.toggle("hidden", !(show && !onLogin && !!state.route));
+  }
+  function toggleWebFullscreen() {
+    const cur = fullscreenEl();
+    try {
+      if (cur) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+        if (exit) exit.call(document);
+        return;
+      }
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (!req) { toast("Tela cheia não suportada neste navegador."); return; }
+      const p = req.call(el);
+      if (p && p.then) p.then(lockLandscape).catch(() => toast("Não foi possível entrar em tela cheia."));
+      else lockLandscape();
+    } catch (e) {
+      toast("Não foi possível entrar em tela cheia.");
+    }
+  }
+  function wireWebFull() {
+    const fs = document.getElementById("webFs");
+    const tb = document.getElementById("btnWebFs");
+    if (fs) fs.addEventListener("click", toggleWebFullscreen);
+    if (tb) tb.addEventListener("click", toggleWebFullscreen);
+    document.addEventListener("fullscreenchange", syncWebFull);
+    document.addEventListener("webkitfullscreenchange", syncWebFull);
+    document.addEventListener("msfullscreenchange", syncWebFull);
+    syncWebFull();
+  }
+
   /* ---------------- data ---------------- */
   async function loadChannels() {
     const raw = await getJSON("/channels.json");
@@ -1204,6 +1278,7 @@
     if (state.route === "live") { ensureEpg(); loadStatus(); }
     render();
     renderAuthUI();
+    syncWebFull();
   }
   function render() {
     const chooserMode = !state.route;
@@ -1491,6 +1566,10 @@
     const wrap = $("#stage");
     const lui = $("#lui");
     const hideUI = () => {
+      if (live.expanded) {
+        const a = document.activeElement;
+        if (a && a.closest && a.closest("#stageCard")) { try { a.blur(); } catch (e) {} }
+      }
       if (lui) lui.classList.remove("show");
       if (wrap) wrap.classList.remove("ui");
     };
@@ -1940,7 +2019,7 @@
     pvVideo.onerror = null;
     showLoad(false);
     player.classList.add("hidden");
-    if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} }
+    if (fullscreenEl() === player) { try { document.exitFullscreen(); } catch (e) {} }
   }
   let hideTimer = 0;
   function showPUI(on) { pvUI.classList.toggle("show", !!on); }
@@ -2001,7 +2080,7 @@
     $("#pvMute").addEventListener("click", () => { pvVideo.muted = !pvVideo.muted; syncPVMute(); });
     $("#pvVol").addEventListener("input", (e) => { pvVideo.volume = Number(e.target.value); pvVideo.muted = pvVideo.volume === 0; syncPVMute(); });
     $("#pvFull").addEventListener("click", () => {
-      if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} return; }
+      if (fullscreenEl() === player) { try { document.exitFullscreen(); } catch (e) {} return; }
       if (player.requestFullscreen) { const p = player.requestFullscreen(); if (p && p.then) p.then(lockLandscape).catch(() => {}); else lockLandscape(); }
     });
     syncPVPlay(); syncPVMute(); updatePVTime();
@@ -2277,7 +2356,7 @@
         if (e.code === "Space" && !interactive) { e.preventDefault(); if (pvVideo.paused) pvVideo.play().catch(() => {}); else pvVideo.pause(); }
         if (e.key === "m" || e.key === "M") { pvVideo.muted = !pvVideo.muted; syncPVMute(); }
         if (e.key === "f" || e.key === "F") {
-          if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} }
+          if (fullscreenEl() === player) { try { document.exitFullscreen(); } catch (e) {} }
           else if (player.requestFullscreen) { const p = player.requestFullscreen(); if (p && p.then) p.then(lockLandscape).catch(() => {}); }
         }
         if (e.key === "ArrowRight") pvVideo.currentTime = Math.min((pvVideo.duration || 0), pvVideo.currentTime + 10);
@@ -2290,7 +2369,7 @@
         if (e.key === "f" || e.key === "F") {
           const s = $("#stage");
           if (!s) return;
-          if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} }
+          if (fullscreenEl() === s) { try { document.exitFullscreen(); } catch (e) {} }
           else if (s.requestFullscreen) { const p = s.requestFullscreen(); if (p && p.then) p.then(lockLandscape).catch(() => {}); }
         }
       }
@@ -2329,6 +2408,7 @@
     wireTopSearch();
     wireGlobal();
     wireLogin();
+    wireWebFull();
     bindPlayer();
     state.device = readDeviceInfo();
     renderAuthUI();
