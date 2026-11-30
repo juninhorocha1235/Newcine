@@ -387,13 +387,25 @@
   .toast.err{border-color:rgba(239,68,68,.55)}
   .toast.ok{border-color:rgba(34,197,94,.55);background:#102019}
 
-  /* ---------- fullscreen web ---------- */
-  .webfs{position:fixed;left:max(16px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top,0px) + 14px);z-index:310;
-    display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:999px;
-    background:rgba(16,19,29,.9);border:1px solid rgba(255,255,255,.16);color:#e8ecf8;font-weight:800;font-size:12.5px;
-    backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,.45);transition:.15s}
-  .webfs:hover{background:rgba(47,155,240,.22);border-color:rgba(47,155,240,.55)}
-  .webfs svg{width:16px;height:16px}
+  /* ---------- aviso de tela cheia (navegador) ---------- */
+  .fs-prompt{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.94);
+    z-index:320;display:flex;flex-direction:column;gap:14px;width:min(430px,calc(100vw - 36px));padding:18px;
+    border-radius:18px;background:rgba(16,19,29,.98);border:1px solid rgba(47,155,240,.48);color:#eef2ff;
+    box-shadow:0 24px 70px rgba(0,0,0,.68);backdrop-filter:blur(14px);opacity:0;pointer-events:none;transition:.2s}
+  .fs-prompt.show{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
+  .fs-prompt .fs-head{display:flex;align-items:center;gap:12px}
+  .fs-prompt .fs-ic{width:42px;height:42px;flex:0 0 auto;border-radius:12px;display:grid;place-items:center;
+    background:linear-gradient(135deg,rgba(47,155,240,.3),rgba(122,92,255,.3));border:1px solid rgba(47,155,240,.4)}
+  .fs-prompt .fs-ic svg{width:21px;height:21px}
+  .fs-prompt .fs-txt{min-width:0;flex:1;line-height:1.4}
+  .fs-prompt .fs-txt b{display:block;font-size:14.5px;letter-spacing:.1px}
+  .fs-prompt .fs-txt span{display:block;color:var(--muted);font-size:11.5px;margin-top:3px}
+  .fs-prompt .fs-x{flex:0 0 auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#aab3cd;background:rgba(255,255,255,.06)}
+  .fs-prompt .fs-x:hover{background:rgba(255,255,255,.12);color:#fff}
+  .fs-prompt .fs-x svg{width:14px;height:14px}
+  .fs-prompt .fs-ok{width:100%;padding:11px;border-radius:11px;font-weight:800;font-size:14px;
+    background:linear-gradient(135deg,var(--accent),#1f7fd6);color:#fff;box-shadow:0 8px 22px rgba(47,155,240,.35)}
+  .fs-prompt .fs-ok:hover{filter:brightness(1.1)}
 
   .rotate-hint{position:fixed;inset:0;z-index:200;background:radial-gradient(700px 400px at 50% 30%,rgba(47,155,240,.18),transparent 60%),#05060a;display:none;align-items:center;justify-content:center;padding:28px;text-align:center}
   .rotate-hint .rh{max-width:340px}
@@ -415,8 +427,12 @@
     .nav a svg{width:15px;height:15px}
     .topsearch{min-width:0;width:170px;padding:7px 12px}
     .icbtn{width:36px;height:36px;border-radius:10px}
-    .webfs{padding:7px 11px;font-size:11px;top:calc(env(safe-area-inset-top,0px) + 10px);left:max(10px,env(safe-area-inset-left))}
-    .webfs svg{width:14px;height:14px}
+    .fs-prompt{width:min(390px,calc(100vw - 24px));padding:14px;gap:10px;border-radius:14px}
+    .fs-prompt .fs-ic{width:34px;height:34px;border-radius:10px}
+    .fs-prompt .fs-ic svg{width:17px;height:17px}
+    .fs-prompt .fs-txt b{font-size:13px}
+    .fs-prompt .fs-txt span{font-size:10.5px}
+    .fs-prompt .fs-ok{padding:9px;font-size:12.5px}
     .page{padding:12px 14px 40px}
     .section-title h1{font-size:20px}
     .live-layout{grid-template-columns:280px minmax(0,1fr);gap:12px}
@@ -491,10 +507,16 @@
 </head>
 <body>
 
-<button id="webFs" class="webfs hidden" type="button" title="Entrar em tela cheia" aria-label="Entrar em tela cheia">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
-  <span>Tela cheia</span>
-</button>
+<div id="fsPrompt" class="fs-prompt" role="dialog" aria-live="polite" aria-label="Ativar tela cheia">
+  <div class="fs-head">
+    <div class="fs-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></div>
+    <div class="fs-txt"><b>Ative a tela cheia</b><span>Toque em OK para esconder a barra do navegador e assistir melhor.</span></div>
+    <button id="fsDismiss" class="fs-x" type="button" tabindex="-1" title="Fechar aviso" aria-label="Fechar aviso">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <button id="fsOk" class="fs-ok" type="button" tabindex="-1">OK</button>
+</div>
 
 <div id="login" class="login">
   <div class="login-card">
@@ -536,9 +558,6 @@
     </button>
     <button class="icbtn live-only" id="btnLogout" title="Sair">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
-    </button>
-    <button class="icbtn hidden" id="btnWebFs" title="Entrar em tela cheia" aria-label="Entrar em tela cheia">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
     </button>
     <button class="icbtn" id="btnMaratona" title="Minha Maratona">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
@@ -1043,13 +1062,10 @@
   }
 
   /* ---------------- tela cheia no navegador ---------------- */
+  let fsPromptMutedUntil = 0;
+  let fsPromptTimer = 0;
   function isWebBrowser() {
-    try {
-      if (window.NCDevice) return false;
-      const ua = navigator.userAgent || "";
-      if (/\bwv\b/i.test(ua)) return false;
-      return true;
-    } catch (e) { return false; }
+    try { return !window.NCDevice; } catch (e) { return false; }
   }
   function fullscreenEl() {
     return document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement || null;
@@ -1058,42 +1074,51 @@
     const el = document.documentElement;
     return !!(el && (el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen));
   }
-  function syncWebFull() {
-    const fs = document.getElementById("webFs");
-    const tb = document.getElementById("btnWebFs");
-    const show = isWebBrowser() && canWebFullscreen() && !fullscreenEl();
-    const login = document.getElementById("login");
-    const onLogin = !login || !login.classList.contains("hidden");
-    if (fs) fs.classList.toggle("hidden", !(show && (onLogin || !state.route)));
-    if (tb) tb.classList.toggle("hidden", !(show && !onLogin && !!state.route));
+  function hideFsPrompt() {
+    const p = document.getElementById("fsPrompt");
+    if (p) p.classList.remove("show");
   }
-  function toggleWebFullscreen() {
-    const cur = fullscreenEl();
+  function syncWebFull() {
+    const p = document.getElementById("fsPrompt");
+    if (!p) return;
+    const wait = Date.now() < fsPromptMutedUntil;
+    if (!isWebBrowser() || !canWebFullscreen() || fullscreenEl() || wait) hideFsPrompt();
+    else p.classList.add("show");
+  }
+  async function acceptWebFullscreen() {
+    const el = document.documentElement;
+    const req = el && (el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen);
+    if (!req) {
+      hideFsPrompt();
+      toast("Este navegador não permite tela cheia.");
+      return;
+    }
     try {
-      if (cur) {
-        const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
-        if (exit) exit.call(document);
-        return;
-      }
-      const el = document.documentElement;
-      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-      if (!req) { toast("Tela cheia não suportada neste navegador."); return; }
       const p = req.call(el);
-      if (p && p.then) p.then(lockLandscape).catch(() => toast("Não foi possível entrar em tela cheia."));
-      else lockLandscape();
+      if (p && p.then) await p;
+      fsPromptMutedUntil = 0;
+      clearTimeout(fsPromptTimer);
+      hideFsPrompt();
+      lockLandscape();
     } catch (e) {
       toast("Não foi possível entrar em tela cheia.");
     }
   }
+  function dismissFsPrompt() {
+    fsPromptMutedUntil = Date.now() + 6000;
+    hideFsPrompt();
+    clearTimeout(fsPromptTimer);
+    fsPromptTimer = setTimeout(syncWebFull, 6100);
+  }
   function wireWebFull() {
-    const fs = document.getElementById("webFs");
-    const tb = document.getElementById("btnWebFs");
-    if (fs) fs.addEventListener("click", toggleWebFullscreen);
-    if (tb) tb.addEventListener("click", toggleWebFullscreen);
+    const ok = document.getElementById("fsOk");
+    const no = document.getElementById("fsDismiss");
+    if (ok) ok.addEventListener("click", acceptWebFullscreen);
+    if (no) no.addEventListener("click", dismissFsPrompt);
     document.addEventListener("fullscreenchange", syncWebFull);
     document.addEventListener("webkitfullscreenchange", syncWebFull);
     document.addEventListener("msfullscreenchange", syncWebFull);
-    syncWebFull();
+    setTimeout(syncWebFull, 80);
   }
 
   /* ---------------- data ---------------- */
@@ -2212,6 +2237,7 @@
     const sel = 'a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])';
     return $$(sel, root).filter((el) => {
       if (el.disabled) return false;
+      if (el.getAttribute("tabindex") === "-1") return false;
       if (el.getAttribute("aria-hidden") === "true") return false;
       if (el.tagName === "INPUT" && el.type === "hidden") return false;
       return isShown(el);
