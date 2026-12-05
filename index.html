@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Newcine</title>
 <meta name="theme-color" content="#06070c" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -958,6 +961,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
   var PAGE = 48;
+  var SERIES_PAGE = 30;
   var LS_MARATONA = "newcine.maratona.v1";
   var LS_RATE = "newcine.ratings.v1";
   var LS_SETTINGS = "newcine.settings.v1";
@@ -1012,6 +1016,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var state = {
     channels: [],
     series: [],
+    seriesShown: SERIES_PAGE,
     movies: {
       items: [],
       cursor: "",
@@ -2899,7 +2904,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             try {
               sessionStorage.setItem("__nc_mirror", String(Date.now()));
             } catch (e) {}
-            location.href = HTTP_MIRROR;
+            location.href = HTTP_MIRROR + (HTTP_MIRROR.indexOf("?") >= 0 ? "&" : "?") + "nc=" + Date.now();
             return _context19.a(2, true);
           case 6:
             _context19.n = 8;
@@ -3379,6 +3384,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }).sort(function (a, b) {
               return (Number(a.order) || 0) - (Number(b.order) || 0);
             });
+            state.series.forEach(function (s) {
+              s._n = norm(s.name + " " + (s.group || ""));
+            });
             state.ready.series = true;
           case 2:
             return _context24.a(2);
@@ -3815,6 +3823,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return "";
   }
   function setRoute() {
+    overlayGuard = 0;
+    skipPop = 0;
     state.route = parseHash();
     state.query = "";
     var ts = $("#topSearch");
@@ -3901,13 +3911,26 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }).join("");
     return '<section class="hrow"><h2>' + esc(title) + '</h2><div class="hstrip">' + cards + "</div></section>";
   }
-  function renderCatalog(kind) {
-    var isMovies = kind === "movies";
+  var catalogKind = "movies";
+  function catalogBase() {
     var q = norm(state.query);
-    var items = isMovies ? state.movies.items : state.series;
-    if (q) items = items.filter(function (m) {
-      return norm(m.name + " " + (m.group || "")).includes(q);
-    });
+    var src = catalogKind === "movies" ? state.movies.items : state.series;
+    return q ? src.filter(function (m) {
+      return (m._n != null ? m._n : norm(m.name + " " + (m.group || ""))).includes(q);
+    }) : src;
+  }
+  function renderCatalog(kind) {
+    catalogKind = kind;
+    var isMovies = kind === "movies";
+    if (!isMovies && !state.ready.series) {
+      app.innerHTML = '<div class="empty-state">Carregando séries…</div>';
+      return;
+    }
+    var q = norm(state.query);
+    var items = catalogBase();
+    if (!isMovies) state.seriesShown = SERIES_PAGE;
+    var visible = isMovies ? items : items.slice(0, state.seriesShown);
+    var hasMore = isMovies ? !state.movies.done : visible.length < items.length;
     var feat = !q && state.featured ? state.featured[isMovies ? "movies" : "series"] : null;
     var rows = "";
     if (feat) {
@@ -3916,18 +3939,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     } else if (!q) {
       var pool = items.filter(function (m) {
         return m.image;
-      }).slice();
+      }).slice(0, 800);
       var recent = pool.slice().sort(function (a, b) {
         return yearOfItem(b) - yearOfItem(a);
       }).slice(0, 24);
       rows += featuredRow("Lançamentos", recent, isMovies);
     }
-    var cards = items.map(function (m) {
+    var cards = visible.map(function (m) {
       return posterHTML(m, isMovies ? "Filme" : m.group || "Série", isMovies ? 'data-movie="' + esc(m.id) + '"' : 'data-serie="' + esc(m.id) + '"');
     }).join("");
-    app.innerHTML = '<div class="section-title"><h1>' + (isMovies ? "Filmes" : "Séries") + '</h1><span class="count" id="countLabel">' + items.length + (isMovies ? "+ itens" : " itens") + "</span></div>" + rows + '<div class="subhead"><h2>' + (q ? "Resultados" : "Todos") + '</h2><span class="count" id="countLabel2">' + items.length + '</span></div>' + '<div class="grid" id="catalogGrid">' + cards + "</div>" + (isMovies ? '<div class="sentinel" id="sentinel">' + (state.movies.done ? "Fim do catálogo" : "Carregando mais…") + "</div>" : "") + (!items.length ? '<div class="empty-state">Nada encontrado.</div>' : "");
+    app.innerHTML = '<div class="section-title"><h1>' + (isMovies ? "Filmes" : "Séries") + '</h1><span class="count" id="countLabel">' + items.length + (isMovies ? "+ itens" : " itens") + "</span></div>" + rows + '<div class="subhead"><h2>' + (q ? "Resultados" : "Todos") + '</h2><span class="count" id="countLabel2">' + items.length + '</span></div>' + '<div class="grid" id="catalogGrid">' + cards + "</div>" + '<div class="sentinel" id="sentinel">' + (hasMore ? "Carregando mais…" : "Fim do catálogo") + "</div>" + (!items.length ? '<div class="empty-state">Nada encontrado.</div>' : "");
     bindCards();
-    if (isMovies) setupInfinite();
+    if (hasMore) setupInfinite();else if (io) {
+      io.disconnect();
+      io = null;
+    }
     if (tvMode) requestAnimationFrame(function () {
       var el = $(".hstrip .card") || $("#catalogGrid .card") || $(".who-card");
       if (el) focusEl(el);
@@ -3935,35 +3961,44 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   var io = null,
     infiniteFallback = false;
+  function catalogHasMore() {
+    var items = catalogBase();
+    if (catalogKind === "movies") return !state.movies.done;
+    return Math.min(state.seriesShown, items.length) < items.length;
+  }
   function paintInfinite() {
     var sentinel = $("#sentinel");
     if (!sentinel) return;
-    if (state.movies.done) {
+    if (!catalogHasMore()) {
       sentinel.textContent = "Fim do catálogo";
       return;
     }
     if (infiniteFallback) {
       sentinel.innerHTML = '<button class="btn sm" type="button" id="moreMovies">Carregar mais</button>';
       var b = $("#moreMovies");
-      if (b) b.addEventListener("click", moreMovies);
+      if (b) b.addEventListener("click", moreItems);
     } else sentinel.textContent = "Carregando mais…";
   }
-  function moreMovies() {
-    return _moreMovies.apply(this, arguments);
+  function moreItems() {
+    return _moreItems.apply(this, arguments);
   }
-  function _moreMovies() {
-    _moreMovies = _asyncToGenerator(_regenerator().m(function _callee32() {
-      var sentinel, grid, start, add, label, label2, _t35;
+  function _moreItems() {
+    _moreItems = _asyncToGenerator(_regenerator().m(function _callee32() {
+      var sentinel, items, grid, base, start, end, add, label, label2, _t35;
       return _regenerator().w(function (_context32) {
         while (1) switch (_context32.p = _context32.n) {
           case 0:
+            sentinel = $("#sentinel");
+            if (!(catalogKind === "movies")) {
+              _context32.n = 6;
+              break;
+            }
             if (!(state.movies.done || state.movies.loading)) {
               _context32.n = 1;
               break;
             }
             return _context32.a(2);
           case 1:
-            sentinel = $("#sentinel");
             if (sentinel) sentinel.textContent = "Carregando mais…";
             _context32.p = 2;
             _context32.n = 3;
@@ -3977,26 +4012,44 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             if (sentinel) sentinel.textContent = "Erro ao carregar";
             return _context32.a(2);
           case 5:
-            grid = $("#catalogGrid");
-            if (grid) {
-              start = grid.children.length;
-              add = state.movies.items.slice(start).map(function (m) {
-                return posterHTML(m, "Filme", 'data-movie="' + esc(m.id) + '"');
-              }).join("");
-              grid.insertAdjacentHTML("beforeend", add);
-              bindCards();
-              label = $("#countLabel");
-              if (label) label.textContent = grid.children.length + "+ itens";
-              label2 = $("#countLabel2");
-              if (label2) label2.textContent = grid.children.length;
+            _context32.n = 8;
+            break;
+          case 6:
+            items = catalogBase();
+            if (catalogHasMore()) {
+              _context32.n = 7;
+              break;
             }
             paintInfinite();
-          case 6:
+            return _context32.a(2);
+          case 7:
+            state.seriesShown = Math.min(state.seriesShown + SERIES_PAGE, items.length);
+          case 8:
+            grid = $("#catalogGrid");
+            if (grid) {
+              base = catalogBase();
+              start = grid.children.length;
+              end = catalogKind === "movies" ? base.length : Math.min(state.seriesShown, base.length);
+              add = base.slice(start, end).map(function (m) {
+                return posterHTML(m, catalogKind === "movies" ? "Filme" : m.group || "Série", catalogKind === "movies" ? 'data-movie="' + esc(m.id) + '"' : 'data-serie="' + esc(m.id) + '"');
+              }).join("");
+              if (add) grid.insertAdjacentHTML("beforeend", add);
+              bindCards();
+              if (tvMode && catalogKind === "series" && grid.children[start]) focusEl(grid.children[start]);
+              if (catalogKind === "movies") {
+                label = $("#countLabel");
+                if (label) label.textContent = grid.children.length + "+ itens";
+                label2 = $("#countLabel2");
+                if (label2) label2.textContent = grid.children.length;
+              }
+            }
+            paintInfinite();
+          case 9:
             return _context32.a(2);
         }
       }, _callee32, null, [[2, 4]]);
     }));
-    return _moreMovies.apply(this, arguments);
+    return _moreItems.apply(this, arguments);
   }
   function setupInfinite() {
     if (io) {
@@ -4005,6 +4058,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     var sentinel = $("#sentinel");
     if (!sentinel) return;
+    if (!catalogHasMore()) {
+      paintInfinite();
+      return;
+    }
+    if (catalogKind === "series") {
+      infiniteFallback = true;
+      paintInfinite();
+      return;
+    }
     infiniteFallback = typeof window.IntersectionObserver !== "function";
     if (infiniteFallback) {
       paintInfinite();
@@ -4020,7 +4082,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 break;
               }
               _context3.n = 1;
-              return moreMovies();
+              return moreItems();
             case 1:
               return _context3.a(2);
           }
@@ -4743,7 +4805,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _openDetail() {
     _openDetail = _asyncToGenerator(_regenerator().m(function _callee34(type, item) {
-      var backdrop, dActions, isSeries, body, tmdb, _yield$Promise$all, _yield$Promise$all2, info, community;
+      var wasOpen, backdrop, dActions, isSeries, body, tmdb, _yield$Promise$all, _yield$Promise$all2, info, community;
       return _regenerator().w(function (_context34) {
         while (1) switch (_context34.n) {
           case 0:
@@ -4753,6 +4815,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }
             return _context34.a(2);
           case 1:
+            wasOpen = detail && !detail.classList.contains("hidden");
             state.dstate = {
               type: type,
               item: item,
@@ -4761,6 +4824,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               season: null
             };
             detail.classList.remove("hidden");
+            if (!wasOpen) addOverlayGuard();
             detail.scrollTop = 0;
             backdrop = imgUrl(item.image);
             detailBody.innerHTML = '<div class="detail-hero" id="dHero" style="background-image:linear-gradient(120deg,#0d1b2e,#12101f);">' + '<div class="detail-poster">' + (backdrop ? '<img src="' + esc(backdrop) + '" alt="">' : "") + "</div>" + '<div class="detail-info">' + "<h1>" + esc(item.name) + "</h1>" + '<div class="detail-tags" id="dTags">' + (item.year ? '<span class="tag">' + esc(item.year) + "</span>" : "") + (item.group ? '<span class="tag">' + esc(item.group) + "</span>" : "") + "</div>" + '<p class="detail-syn" id="dSyn">Carregando sinopse…</p>' + '<div class="actions" id="dActions"></div>' + "</div></div>" + '<div class="detail-body" id="dBody"></div>';
@@ -5037,11 +5101,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       toast("Sem fonte de vídeo para este item.", "err");
       return;
     }
+    var wasOpen = player && !player.classList.contains("hidden");
     vod.sources = srcs;
     vod.idx = 0;
     $("#pvTitle").textContent = meta && meta.title || item.name || "—";
     $("#pvSub").textContent = meta && meta.sub || item.group || "";
     player.classList.remove("hidden");
+    if (!wasOpen) addOverlayGuard();
     document.body.classList.add("player-open");
     document.documentElement.classList.add("player-open");
     showPUI(true);
@@ -5193,6 +5259,69 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       } catch (e) {}
     }
   }
+  var overlayGuard = 0,
+    skipPop = 0;
+  function addOverlayGuard() {
+    if (overlayGuard >= 4) return;
+    try {
+      history.pushState({
+        ncOverlay: 1
+      }, "", location.href);
+      overlayGuard++;
+    } catch (e) {}
+  }
+  function closeTopOverlay() {
+    if (player && !player.classList.contains("hidden")) {
+      closePlayer();
+      if (tvMode) setTimeout(function () {
+        return maybeAutoFocus("#dPlay");
+      }, 60);
+      return true;
+    }
+    if (detail && !detail.classList.contains("hidden")) {
+      closeDetail();
+      afterBackFocus();
+      return true;
+    }
+    if (maratona && !maratona.classList.contains("hidden")) {
+      closeMaratona();
+      afterBackFocus();
+      return true;
+    }
+    return false;
+  }
+  function consumeOverlayGuard(close) {
+    var had = overlayGuard > 0;
+    if (had) overlayGuard--;
+    close();
+    if (had) {
+      skipPop++;
+      try {
+        history.back();
+      } catch (e) {
+        skipPop--;
+      }
+    }
+  }
+  function requestClosePlayer() {
+    consumeOverlayGuard(closePlayer);
+  }
+  function requestCloseDetail() {
+    consumeOverlayGuard(closeDetail);
+  }
+  function requestCloseMaratona() {
+    consumeOverlayGuard(closeMaratona);
+  }
+  function initOverlayHistory() {
+    window.addEventListener("popstate", function () {
+      if (skipPop > 0) {
+        skipPop--;
+        return;
+      }
+      if (overlayGuard > 0) overlayGuard--;
+      closeTopOverlay();
+    });
+  }
   var hideTimer = 0;
   function showPUI(on) {
     pvUI.classList.toggle("show", !!on);
@@ -5305,7 +5434,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       showPUI(true);
       scheduleHide();
     });
-    $("#pvBack").addEventListener("click", closePlayer);
+    $("#pvBack").addEventListener("click", requestClosePlayer);
     $("#pvBig").addEventListener("click", function () {
       if (pvVideo.paused) pvVideo.play().catch(function () {});else pvVideo.pause();
     });
@@ -5343,6 +5472,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     updatePVTime();
   }
   function openMaratona() {
+    var wasOpen = maratona && !maratona.classList.contains("hidden");
     var list = getMaratona();
     mBody.innerHTML = list.length ? '<div class="grid" id="mGrid">' + list.map(function (x) {
       return posterHTML({
@@ -5351,6 +5481,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }, x.type === "series" ? "Série" : "Filme", 'data-mtype="' + esc(x.type) + '" data-mkey="' + esc(x.key) + '"');
     }).join("") + "</div>" : '<div class="empty-state">Sua Maratona está vazia. Abra um filme ou série e toque em “Adicionar à Maratona”.</div>';
     maratona.classList.remove("hidden");
+    if (!wasOpen) addOverlayGuard();
     $$("#mGrid .card").forEach(function (el) {
       return el.addEventListener("click", _asyncToGenerator(_regenerator().m(function _callee4() {
         var type, key, it, pool, full, node, _t5;
@@ -5996,16 +6127,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return;
     }
     if (player && !player.classList.contains("hidden")) {
-      closePlayer();
+      requestClosePlayer();
+      if (tvMode) setTimeout(function () {
+        return maybeAutoFocus("#dPlay");
+      }, 60);
       return;
     }
     if (detail && !detail.classList.contains("hidden")) {
-      closeDetail();
+      requestCloseDetail();
       afterBackFocus();
       return;
     }
     if (maratona && !maratona.classList.contains("hidden")) {
-      closeMaratona();
+      requestCloseMaratona();
       afterBackFocus();
       return;
     }
@@ -6053,11 +6187,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     document.addEventListener("keydown", function (e) {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (live.expanded && live.showUI) live.showUI();
-      if (player && !player.classList.contains("hidden")) return;
       var tag = e.target && e.target.tagName || "";
       var isInput = /INPUT|TEXTAREA|SELECT/.test(tag);
       var code = e.keyCode || e.which || 0;
-      var back = e.key === "Backspace" || e.key === "BrowserBack" || e.key === "GoBack" || e.key === "Back" || code === 8 || code === 461 || code === 10009;
+      var back = e.key === "Backspace" || e.key === "BrowserBack" || e.key === "GoBack" || e.key === "Back" || code === 8 || code === 461 || code === 10009 || code === 4;
       if (back) {
         if (isInput) return;
         e.preventDefault();
@@ -6065,6 +6198,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         goBackTV();
         return;
       }
+      if (player && !player.classList.contains("hidden")) return;
       var keyId = e.keyIdentifier || "";
       var ok = e.key === "Enter" || e.key === "Select" || e.key === "Accept" || e.key === "OK" || keyId === "Enter" || code === 13 || code === 23 || code === 66;
       if (ok) {
@@ -6100,9 +6234,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         37: "left",
         38: "up",
         39: "right",
-        40: "down"
+        40: "down",
+        19: "up",
+        20: "down",
+        21: "left",
+        22: "right"
       };
-      var d = dirs[e.key] || dirs[keyId] || keyDirs[code];
+      var codeDirs = {
+        ArrowUp: "up",
+        ArrowDown: "down",
+        ArrowLeft: "left",
+        ArrowRight: "right"
+      };
+      var d = dirs[e.key] || dirs[keyId] || keyDirs[code] || codeDirs[e.code];
       if (!d && typeof e.key === "string") {
         var k = e.key.toLowerCase().replace(/^arrow/, "");
         if (k === "left" || k === "right" || k === "up" || k === "down") d = k;
@@ -6161,13 +6305,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (logoutBtn) logoutBtn.addEventListener("click", logout);
     wireLandscape();
     $("#btnMaratona").addEventListener("click", openMaratona);
-    $("#mClose").addEventListener("click", closeMaratona);
+    $("#mClose").addEventListener("click", requestCloseMaratona);
     maratona.addEventListener("click", function (e) {
-      if (e.target === maratona) closeMaratona();
+      if (e.target === maratona) requestCloseMaratona();
     });
-    $("#detailClose").addEventListener("click", closeDetail);
+    $("#detailClose").addEventListener("click", requestCloseDetail);
     detail.addEventListener("click", function (e) {
-      if (e.target === detail) closeDetail();
+      if (e.target === detail) requestCloseDetail();
     });
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
@@ -6176,7 +6320,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           closeCastPrompt();
           return;
         }
-        if (live.expanded) exitLiveExpand();else if (!player.classList.contains("hidden")) closePlayer();else if (!detail.classList.contains("hidden")) closeDetail();else if (!maratona.classList.contains("hidden")) closeMaratona();else {
+        if (live.expanded) exitLiveExpand();else if (!player.classList.contains("hidden")) requestClosePlayer();else if (!detail.classList.contains("hidden")) requestCloseDetail();else if (!maratona.classList.contains("hidden")) requestCloseMaratona();else {
           var cfg = $("#liveCfg");
           if (cfg && !cfg.classList.contains("hidden")) closeLiveCfg();
         }
@@ -6230,6 +6374,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }
       }
     });
+    initOverlayHistory();
     wireDPad();
   }
   window.__ncNativeBack = function () {
@@ -6238,14 +6383,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return true;
     }
     if (!player.classList.contains("hidden")) {
+      if (overlayGuard > 0) overlayGuard--;
       closePlayer();
       return true;
     }
     if (!detail.classList.contains("hidden")) {
+      if (overlayGuard > 0) overlayGuard--;
       closeDetail();
       return true;
     }
     if (!maratona.classList.contains("hidden")) {
+      if (overlayGuard > 0) overlayGuard--;
       closeMaratona();
       return true;
     }
@@ -6265,7 +6413,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _startApp() {
     _startApp = _asyncToGenerator(_regenerator().m(function _callee42() {
-      var _t41;
+      var refresh, _t41;
       return _regenerator().w(function (_context42) {
         while (1) switch (_context42.p = _context42.n) {
           case 0:
@@ -6280,7 +6428,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             render();
             _context42.p = 2;
             _context42.n = 3;
-            return Promise.all([loadChannels(), loadSeries(), loadMovies(true).catch(function () {}), loadFeatured().catch(function () {})]);
+            return loadChannels();
           case 3:
             _context42.n = 5;
             break;
@@ -6290,10 +6438,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             app.innerHTML = '<div class="empty-state">Falha ao carregar o catálogo.<br><small>' + esc(_t41.message) + "</small></div>";
             return _context42.a(2);
           case 5:
+            render();
+            setRoute();
+            refresh = function refresh() {
+              if (!state.route) render();else if (state.route === "series") renderCatalog("series");else if (state.route === "movies") renderCatalog("movies");
+            };
+            loadSeries().then(refresh).catch(function () {});
+            loadMovies(true).then(refresh).catch(function () {});
+            loadFeatured().then(refresh).catch(function () {});
             _context42.n = 6;
             return loadStatus();
           case 6:
-            setRoute();
             startStatusPolling();
             startHeartbeat();
           case 7:
