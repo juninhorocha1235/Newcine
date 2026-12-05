@@ -275,6 +275,7 @@
   .stage-card.expanded .lui-bottom .spacer{display:none}
   .stage-card.expanded .lui:before{background:linear-gradient(0deg,rgba(0,0,0,.84),transparent 32%),linear-gradient(180deg,rgba(0,0,0,.72),transparent 24%)}
   body.live-expanded{overflow:hidden}
+  body.player-open,html.player-open{overflow:hidden}
   .live-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(34,197,94,.18);color:#9df0bd;border-radius:6px;padding:4px 9px;font-size:11px;font-weight:800;letter-spacing:.5px}
 
   /* ---------- detail overlay ---------- */
@@ -342,8 +343,8 @@
 
 
   /* ---------- login ---------- */
-  .login{position:fixed;inset:0;z-index:300;background:radial-gradient(900px 540px at 20% 10%,rgba(47,155,240,.16),transparent 60%),radial-gradient(700px 500px at 90% 90%,rgba(122,92,255,.14),transparent 60%),#05060a;display:flex;align-items:center;justify-content:center;padding:24px}
-  .login-card{width:min(440px,94vw);background:linear-gradient(180deg,#12151f,#0b0d15);border:1px solid var(--line);border-radius:22px;padding:28px 26px 24px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .login{position:fixed;left:0;right:0;top:var(--auth-top,0);height:var(--auth-vh,100%);z-index:300;background:radial-gradient(900px 540px at 20% 10%,rgba(47,155,240,.16),transparent 60%),radial-gradient(700px 500px at 90% 90%,rgba(122,92,255,.14),transparent 60%),#05060a;display:flex;align-items:flex-start;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .login-card{width:min(440px,94vw);background:linear-gradient(180deg,#12151f,#0b0d15);border:1px solid var(--line);border-radius:22px;padding:28px 26px 24px;box-shadow:0 30px 80px rgba(0,0,0,.6);margin:auto;flex:0 0 auto}
   .login-brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:24px;margin-bottom:4px}
   .login-brand .mark{width:40px;height:40px;border-radius:12px}
   .login-sub{color:var(--muted);font-size:13.5px;margin:0 0 22px;line-height:1.5}
@@ -361,6 +362,96 @@
   .lg-lock{display:flex;align-items:center;gap:8px;justify-content:center;margin-top:14px;color:#5b6280;font-size:11px}
   .lg-lock svg{width:13px;height:13px}
   .login.hidden{display:none!important}
+  .entry-card .lg-btn.ghost{background:#141827;border:1px solid var(--line);color:#c9d3ea}
+  .entry-card .lg-btn.ghost:hover{border-color:rgba(47,155,240,.5);filter:none}
+  .ref-cred{display:flex;gap:12px;margin:4px 0 18px}
+  .ref-cred>div{flex:1;background:#0a0c14;border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+  .ref-cred span{display:block;font-size:10.5px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+  .ref-cred b{font-size:25px;letter-spacing:5px;color:#fff}
+  .ref-name .lg-input{letter-spacing:normal;font-size:17px;font-weight:700;padding:13px 12px}
+  .ref-note{margin-top:11px;text-align:center;font-size:11.5px;color:#f0b445}
+  .support-box{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);display:flex;align-items:center;gap:9px;justify-content:center;color:#6f7793;font-size:11.5px}
+  .support-box svg{width:15px;height:15px;flex:none}
+  .support-box b{color:#aab3cd;font-weight:700}
+
+  .mark{position:relative}
+  .mark.santa::after{content:"";position:absolute;top:-42%;left:12%;width:80%;height:64%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 48'%3E%3Cpath d='M10 32c10-22 26-26 38-22 8 3 10 10 4 14-8 6-18 9-28 10z' fill='%23d92b2b'/%3E%3Cpath d='M4 33h44c5 0 8 4 6 9H8c-4 0-6-5-4-9z' fill='%23fff'/%3E%3Ccircle cx='53' cy='10' r='6' fill='%23fff'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-8deg);pointer-events:none;z-index:3;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+  .mark.has-brand-img{background-size:contain!important;background-position:center!important;background-repeat:no-repeat!important;background-color:#0b0d15;color:transparent!important}
+  .update-card .upd-vers{display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 12px}
+  .update-card .upd-vers span{flex:1;min-width:120px;background:#0a0c14;border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--muted);font-size:11.5px;text-align:center}
+  .update-card .upd-vers b{display:block;color:#fff;font-size:15px;margin-top:3px}
+  .update-card .upd-notes{background:#0a0c14;border:1px solid var(--line);border-radius:12px;padding:11px 12px;color:#c9d3ea;font-size:12.5px;line-height:1.55;white-space:pre-wrap;max-height:120px;overflow:auto;margin-bottom:2px}
+  .update-card .lg-btn.ghost{background:#141827;border:1px solid var(--line);color:#c9d3ea}
+  .cast-card .cast-steps{margin:0 0 14px 18px;padding:0;color:#c9d3ea;font-size:13px;line-height:1.65}
+  .cast-card .cast-steps li{margin:0 0 7px}
+  .cast-card .cast-note{background:#0a0c14;border:1px solid var(--line);border-radius:12px;padding:11px 12px;color:#9aa5c2;font-size:12px;line-height:1.55;margin-bottom:2px}
+
+  @media (max-height:640px){
+    .login{padding:8px 12px}
+    .login-card{padding:16px 18px 14px;border-radius:18px}
+    .login-brand{font-size:20px;margin-bottom:2px}
+    .login-brand .mark{width:34px;height:34px}
+    .login-sub{font-size:12px;margin:0 0 10px;line-height:1.4}
+    .lg-field label{font-size:10px;margin-bottom:4px}
+    .lg-input{font-size:18px;padding:9px 8px;letter-spacing:4px}
+    .lg-btn{margin-top:10px;padding:11px;font-size:14px}
+    .lg-err{min-height:16px;margin-top:6px;font-size:11.5px}
+    .ref-cred{gap:8px;margin:2px 0 10px}
+    .ref-cred>div{padding:8px}
+    .ref-cred b{font-size:20px;letter-spacing:4px}
+    .ref-name .lg-input{font-size:16px;padding:10px}
+    .ref-note{margin-top:6px;font-size:10.5px}
+    .support-box{margin-top:10px;padding-top:8px;font-size:10.5px}
+    .lg-lock{margin-top:8px;font-size:10px}
+    .lg-dev{margin-top:8px;padding-top:8px;font-size:10px}
+    .nick-sug{gap:6px;margin-bottom:8px}
+    .nick-sug button{padding:6px 10px;font-size:11.5px}
+    .nick-input{padding:10px;font-size:16px}
+    .nick-hint{margin-top:6px;font-size:10.5px}
+    .login-card.pos{padding-top:28px}
+  }
+  @media (max-height:460px){
+    .login-brand{font-size:18px}
+    .login-brand .mark{width:30px;height:30px}
+    .login-sub{font-size:11.5px;margin-bottom:8px}
+  }
+
+  /* ---------- apelido do aparelho ---------- */
+  .login-card.pos{position:relative;padding-top:34px}
+  .nick-close{position:absolute;top:12px;right:12px}
+  .nick-sug{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+  .nick-sug button{background:#131726;border:1px solid var(--line);border-radius:999px;padding:8px 13px;font-size:12.5px;font-weight:700;color:#c9d1e6;transition:.15s}
+  .nick-sug button:hover{border-color:rgba(47,155,240,.55);color:#fff}
+  .nick-input{width:100%;background:#0a0c14;border:1px solid var(--line);border-radius:12px;color:#fff;font-size:18px;font-weight:700;padding:13px 14px;outline:none}
+  .nick-input:focus{border-color:rgba(47,155,240,.65);box-shadow:0 0 0 3px rgba(47,155,240,.14)}
+  .nick-hint{margin-top:12px;color:var(--muted);font-size:11.5px;text-align:center;line-height:1.5}
+
+  /* ---------- configuração completa ---------- */
+  .cfgbox.settingsbox{max-width:760px}
+  .cfgsec{padding:16px;border:1px solid var(--line);border-radius:14px;background:#10131d;margin-bottom:12px}
+  .cfgsec:last-child{margin-bottom:0}
+  .cfgsec-h{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .cfgsec-h h3{margin:0;font-size:14.5px;letter-spacing:.2px}
+  .cfgsec-h .sp{flex:1}
+  .cfgsec-h .mut{font-size:12px;color:var(--muted)}
+  .cfgkv{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:7px 0;font-size:13px;color:var(--muted);border-bottom:1px dashed rgba(255,255,255,.06)}
+  .cfgkv:last-child{border-bottom:0}
+  .cfgkv b{color:#e7ebf7;font-weight:700;text-align:right}
+  .devrow{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0d1018;margin-bottom:8px}
+  .devrow.this{border-color:rgba(47,155,240,.5)}
+  .devmain{min-width:0;flex:1}
+  .devname{font-weight:800;font-size:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .devmeta{color:var(--muted);font-size:11.5px;margin-top:3px;line-height:1.45;word-break:break-word}
+  .devtag{font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;padding:3px 7px;border-radius:6px;background:rgba(47,155,240,.16);color:#9fd0ff}
+  .devtag.pending{background:rgba(245,158,11,.16);color:#ffd08a}
+  .devacts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .cfg-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .cfg-note{margin-top:10px;color:var(--muted);font-size:11.5px;line-height:1.5}
+  .cfg-note.warn{color:#ffd08a}
+  .btn.sm{padding:8px 12px;font-size:12px;border-radius:9px}
+  .btn.danger{background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.4);color:#ffb4b4}
+  .btn.danger:hover{background:rgba(239,68,68,.24)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
 
   /* ---------- user chip / search ---------- */
   .searchbar{position:sticky;top:66px;z-index:35;background:linear-gradient(180deg,var(--bg) 60%,rgba(6,7,12,.82));padding:12px 26px 10px;border-bottom:1px solid rgba(35,40,56,.55)}
@@ -498,6 +589,7 @@
     .stage-name{font-size:17px;left:14px;top:12px}
   }
   @media (max-width:560px){
+    #btnCast{display:none!important}
     .nav{display:none}
     .topsearch{display:none}
     .searchbar .topsearch{display:flex}
@@ -518,6 +610,28 @@
   <button id="fsOk" class="fs-ok" type="button" tabindex="-1">OK</button>
 </div>
 
+<div id="entry" class="login hidden">
+  <div class="login-card entry-card">
+    <div class="login-brand"><span class="mark">N</span><b>Newcine</b></div>
+    <div id="refStep">
+      <p class="login-sub">Acesso por indicação. Digite o <b>código de 5 dígitos</b> de quem indicou você.</p>
+      <div class="lg-field"><label for="refCode">Código</label><input id="refCode" class="lg-input" inputmode="numeric" maxlength="5" placeholder="" autocomplete="off" /></div>
+      <div class="lg-err" id="refErr"></div>
+      <button class="lg-btn" id="refGo" type="button">Continuar</button>
+      <button class="lg-btn ghost" id="refExist" type="button">Já sou usuário</button>
+    </div>
+    <div id="refDone" class="hidden">
+      <p class="login-sub">Conta criada. Preencha seu <b>nome e sobrenome</b> para concluir.</p>
+      <div class="lg-field ref-name"><label for="refName">Nome e sobrenome</label><input id="refName" class="lg-input" maxlength="60" placeholder="Digite seu nome completo" autocomplete="name" /></div>
+      <div class="lg-err" id="refErr2"></div>
+      <div class="ref-cred"><div><span>Código</span><b id="refNewCode">00000</b></div><div><span>PIN</span><b id="refNewPin">0000</b></div></div>
+      <div class="ref-note">Anote o código e o PIN antes de continuar.</div>
+      <button class="lg-btn" id="refOk" type="button">Ok</button>
+    </div>
+    <div class="support-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.3"/><path d="M12 17h.01"/></svg>Suporte: <b>fale com o administrador</b></div>
+  </div>
+</div>
+
 <div id="login" class="login">
   <div class="login-card">
     <div class="login-brand"><span class="mark">N</span><b>Newcine</b></div>
@@ -529,7 +643,47 @@
     <button class="lg-btn" id="lgEnter">Entrar</button>
     <div class="lg-err" id="lgErr"></div>
     <div class="lg-dev" id="lgDev"></div>
-    <div class="lg-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Este código fica vinculado a um único dispositivo.</div>
+    <div class="lg-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Este código é protegido e limitado ao número de telas contratado.</div>
+    <div class="support-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.3"/><path d="M12 17h.01"/></svg>Suporte: <b>fale com o administrador</b></div>
+  </div>
+</div>
+
+<div id="updatePrompt" class="login hidden">
+  <div class="login-card update-card">
+    <div class="login-brand"><span class="mark">N</span><b>Atualização disponível</b></div>
+    <p class="login-sub" id="updSub">Uma nova versão do Newcine está disponível. Atualize para continuar recebendo as melhorias.</p>
+    <div class="upd-vers"><span>Versão atual<b id="updCur">—</b></span><span>Nova versão<b id="updNew">—</b></span></div>
+    <div class="upd-notes" id="updNotes"></div>
+    <button class="lg-btn" id="updGo" type="button">Atualizar agora</button>
+    <button class="lg-btn ghost" id="updLater" type="button">Depois</button>
+  </div>
+</div>
+
+<div id="castPrompt" class="login hidden">
+  <div class="login-card cast-card">
+    <div class="login-brand"><span class="mark">N</span><b>Transmitir para TV</b></div>
+    <p class="login-sub">Espelhe a tela do celular na TV. O Newcine continua rodando no celular.</p>
+    <ol class="cast-steps">
+      <li>Conecte o celular e a TV na mesma rede Wi-Fi.</li>
+      <li>Na TV, abra <b>Tela/Monitor sem fio</b> (Miracast).</li>
+      <li>No celular, toque em <b>Transmitir</b> ou <b>Espelhar tela</b> e escolha a TV.</li>
+    </ol>
+    <div class="cast-note" id="castNote">Em alguns aparelhos o caminho pode variar. A TV exibirá a tela inteira do celular.</div>
+    <button class="lg-btn" id="castGo" type="button">Abrir configurações</button>
+    <button class="lg-btn ghost" id="castClose" type="button">Fechar</button>
+  </div>
+</div>
+
+<div id="nickSetup" class="login hidden">
+  <div class="login-card pos">
+    <button class="icbtn nick-close" id="nickClose" type="button" title="Fechar">✕</button>
+    <div class="login-brand"><span class="mark">N</span><b>Apelido do aparelho</b></div>
+    <p class="login-sub" id="nickSub">Dê um nome para reconhecer este aparelho na sua conta.</p>
+    <div class="nick-sug" id="nickSug"></div>
+    <input id="nickInput" class="nick-input" maxlength="30" placeholder="Ex.: TV Sala" autocomplete="off" />
+    <div class="lg-err" id="nickErr"></div>
+    <button class="lg-btn" id="nickSave" type="button">Salvar apelido</button>
+    <div class="nick-hint">Ex.: TV Sala, Cozinha, Quarto Frederico, Churrascaria, Celular</div>
   </div>
 </div>
 
@@ -553,10 +707,13 @@
       <div class="utxt"><b id="uName">Assinante</b><span id="uMeta">—</span></div>
       <span class="ubadge teste" id="uStatus">Teste</span>
     </div>
-    <button class="icbtn live-only" id="btnLiveCfg" title="Configuração">
+    <button class="icbtn hidden" id="btnCast" title="Transmitir para TV" aria-label="Transmitir para TV">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 20h.01"/></svg>
+    </button>
+    <button class="icbtn" id="btnLiveCfg" title="Configuração">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
     </button>
-    <button class="icbtn live-only" id="btnLogout" title="Sair">
+    <button class="icbtn" id="btnLogout" title="Sair">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
     </button>
     <button class="icbtn" id="btnMaratona" title="Minha Maratona">
@@ -614,15 +771,11 @@
   <div id="mBody"></div>
 </div></div>
 
-<!-- Configuracao (TV ao vivo) -->
-<div id="liveCfg" class="mpanel hidden"><div class="box cfgbox">
-  <div class="mhead"><div><h2>Configuração</h2><div class="sub">TV ao vivo</div></div><button class="icbtn" id="cfgClose">✕</button></div>
-  <label class="cfgrow" for="cfgNotifyBack">
-    <span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span>
-    <input type="checkbox" id="cfgNotifyBack" />
-  </label>
-  <div class="cfgstat" id="cfgStatus"></div>
-  <div class="cfgfoot">As alterações são salvas automaticamente neste dispositivo.<span id="cfgVer"></span></div>
+<!-- Configuracao -->
+<div id="liveCfg" class="mpanel hidden"><div class="box cfgbox settingsbox">
+  <div class="mhead"><div><h2>Configuração</h2><div class="sub" id="cfgSub">Conta, dispositivos, telas e preferências</div></div><button class="icbtn" id="cfgClose">✕</button></div>
+  <div id="cfgBody"></div>
+  <div class="cfgfoot">As alterações são salvas automaticamente.<span id="cfgVer"></span></div>
 </div></div>
 
 <div id="toast" class="toast"></div>
@@ -637,14 +790,21 @@
   "use strict";
 
   const DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
+  const RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
   const PAGE = 48;
   const LS_MARATONA = "newcine.maratona.v1";
   const LS_RATE = "newcine.ratings.v1";
   const LS_SETTINGS = "newcine.settings.v1";
   const LS_LANDSCAPE = "newcine.landscapeHint";
   const LS_SESSION = "newcine.session.v1";
+  const LS_CREDS = "newcine.credentials.v1";
+  const LS_BRAND = "newcine.branding.v1";
+  const LS_UPDATE_SKIP = "newcine.update.skip.v1";
+  const BRAND_CACHE = "newcine-brand-v1";
   const LS_DEVICE = "newcine.device.v1";
   const LS_FAVS = "newcine.liveFavs.v1";
+  const MAX_SCREENS = 4;
+  const NICK_SUGGESTIONS = ["TV Sala", "Cozinha", "Quarto Frederico", "Churrascaria", "Celular"];
 
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -708,12 +868,16 @@
     statusMap: null,
     account: null,
     device: null,
+    branding: null,
+    updates: null,
     authReady: false,
     appStarted: false,
+    nick: { forced: false, deviceId: "", onDone: null },
   };
   const auth = { timer: 0, lastCheck: 0, stopping: false };
-  const live = { video: null, hls: null, sources: [], idx: 0, gen: 0, watchdog: 0, stats: 0, ok: false, expanded: false, uiTimer: 0, showUI: null, userMuted: false, unmute: null };
-  const vod = { hls: null, sources: [], idx: 0, gen: 0 };
+  const live = { video: null, hls: null, sources: [], idx: 0, gen: 0, watchdog: 0, monitor: 0, retry: 0, stats: 0, ok: false, expanded: false, uiTimer: 0, showUI: null, userMuted: false, unmute: null };
+  const vod = { hls: null, sources: [], idx: 0, gen: 0, watchdog: 0 };
+  const httpsCache = new Map();
   let tvMode = false;
 
   /* ---------------- utils ---------------- */
@@ -743,6 +907,197 @@
     if (location.protocol === "https:" && /^http:\/\//i.test(s)) s = s.replace(/^http:/i, "https:");
     return s;
   }
+  function normBranding(b) {
+    b = b || {};
+    const mode = b.santaHat === "on" || b.santaHat === "off" ? b.santaHat : "auto";
+    return {
+      initialImage: imgUrl(b.initialImage),
+      topbarImage: imgUrl(b.topbarImage),
+      santaHat: mode,
+      initialVersion: String(b.initialVersion || 0),
+      topbarVersion: String(b.topbarVersion || 0),
+    };
+  }
+  function brandCacheKey(url, version) {
+    return url + (url.indexOf("?") >= 0 ? "&" : "?") + "_ncv=" + encodeURIComponent(String(version || 0));
+  }
+  const brandSrc = new Map(), brandBusy = new Map();
+  function brandImageSrc(url, version) {
+    if (!url) return Promise.resolve("");
+    const key = url + "|" + String(version || 0);
+    if (brandSrc.has(key)) return Promise.resolve(brandSrc.get(key));
+    if (brandBusy.has(key)) return brandBusy.get(key);
+    const task = (async () => {
+      let src = url;
+      try {
+        if (window.caches && location.protocol !== "file:") {
+          const cache = await caches.open(BRAND_CACHE);
+          const req = new Request(brandCacheKey(url, version), { mode: "cors" });
+          let res = await cache.match(req);
+          if (!res) {
+            res = await fetch(url, { mode: "cors", cache: "no-cache" });
+            if (res && res.ok) await cache.put(req, res.clone());
+          }
+          if (res && res.ok) src = URL.createObjectURL(await res.blob());
+        }
+      } catch (e) { src = url; }
+      brandSrc.set(key, src);
+      return src;
+    })();
+    brandBusy.set(key, task);
+    task.finally(() => brandBusy.delete(key));
+    return task;
+  }
+  function paintBrandMarks(selector, url, version) {
+    $$(selector).forEach((mark) => {
+      if (!mark.dataset.ncMark) mark.dataset.ncMark = (mark.textContent || "N").trim() || "N";
+      const fallback = mark.dataset.ncMark;
+      const token = (mark.__ncBrandToken || 0) + 1;
+      mark.__ncBrandToken = token;
+      if (!url) {
+        mark.classList.remove("has-brand-img");
+        mark.style.backgroundImage = "";
+        if (!String(mark.textContent || "").trim()) mark.textContent = fallback;
+        return;
+      }
+      brandImageSrc(url, version).then((src) => {
+        if (mark.__ncBrandToken !== token) return;
+        if (!src) { mark.classList.remove("has-brand-img"); mark.style.backgroundImage = ""; mark.textContent = fallback; return; }
+        const probe = new Image();
+        probe.onload = () => {
+          if (mark.__ncBrandToken !== token) return;
+          mark.classList.add("has-brand-img");
+          mark.style.backgroundImage = 'url("' + String(src).replace(/"/g, "%22") + '")';
+          mark.textContent = "";
+        };
+        probe.onerror = () => {
+          if (mark.__ncBrandToken !== token) return;
+          mark.classList.remove("has-brand-img");
+          mark.style.backgroundImage = "";
+          mark.textContent = fallback;
+        };
+        probe.src = src;
+      });
+    });
+  }
+  function applyBranding() {
+    const b = state.branding || {};
+    const hat = b.santaHat === "on" || (b.santaHat !== "off" && new Date().getMonth() === 11);
+    $$(".mark").forEach((m) => m.classList.toggle("santa", hat));
+    paintBrandMarks("#entry .login-brand .mark, #login .login-brand .mark, #nickSetup .login-brand .mark, #updatePrompt .login-brand .mark, .chooser .brand .mark", b.initialImage, b.initialVersion);
+    paintBrandMarks("#topbar .brand .mark", b.topbarImage, b.topbarVersion);
+  }
+  async function loadBranding() {
+    try {
+      const cached = JSON.parse(localStorage.getItem(LS_BRAND) || "null");
+      if (cached) { state.branding = normBranding(cached); applyBranding(); }
+    } catch (e) {}
+    try {
+      const b = await getJSON("/config/branding.json");
+      if (b) {
+        state.branding = normBranding(b);
+        try { localStorage.setItem(LS_BRAND, JSON.stringify(state.branding)); } catch (e) {}
+        applyBranding();
+      }
+    } catch (e) {}
+  }
+  function updateHref(u) {
+    const s = String(u || "").trim();
+    return /^https?:\/\//i.test(s) ? s : "";
+  }
+  function hideUpdatePrompt() { const el = document.getElementById("updatePrompt"); if (el) el.classList.add("hidden"); }
+  function showUpdatePrompt(cfg, cur, mandatory) {
+    const el = document.getElementById("updatePrompt");
+    if (!el) return;
+    state.updates = cfg;
+    const curEl = document.getElementById("updCur"), newEl = document.getElementById("updNew");
+    const notes = document.getElementById("updNotes"), later = document.getElementById("updLater");
+    if (curEl) curEl.textContent = (state.device && state.device.appVersion) || String(cur);
+    if (newEl) newEl.textContent = cfg.versionName ? String(cfg.versionName) : String(cfg.versionCode || "");
+    if (notes) {
+      notes.textContent = cfg.notes ? String(cfg.notes) : "Toque em atualizar para baixar a nova versão.";
+      notes.classList.toggle("hidden", false);
+    }
+    if (later) later.classList.toggle("hidden", !!mandatory);
+    el.classList.remove("hidden");
+    setTimeout(() => { const b = document.getElementById("updGo"); if (b) try { b.focus(); } catch (e) {} }, 80);
+  }
+  function dismissUpdate(latest) {
+    try { localStorage.setItem(LS_UPDATE_SKIP, String(latest || 0)); } catch (e) {}
+    hideUpdatePrompt();
+  }
+  async function checkUpdates() {
+    try {
+      const d = state.device || {};
+      const cur = Number(d.appVersionCode || 0);
+      if ((d.platform || "") !== "android" || !cur) return;
+      const cfg = await getJSON("/config/updates.json");
+      if (!cfg || cfg.enabled === false) return;
+      const latest = Number(cfg.versionCode || 0);
+      if (!latest || latest <= cur) return;
+      const min = Number(cfg.minVersionCode || 0);
+      let skip = 0;
+      try { skip = Number(localStorage.getItem(LS_UPDATE_SKIP) || 0) || 0; } catch (e) {}
+      if (!(min > cur) && skip >= latest) return;
+      showUpdatePrompt(cfg, cur, min > cur);
+    } catch (e) {}
+  }
+  function updateCastButton() {
+    const b = document.getElementById("btnCast");
+    if (!b) return;
+    b.classList.toggle("hidden", !isPhoneDevice(state.device));
+  }
+  function openCastPrompt() {
+    if (!isPhoneDevice(state.device)) return;
+    const el = document.getElementById("castPrompt");
+    if (!el) return;
+    const native = !!(window.NCDevice && window.NCDevice.openCastSettings);
+    const go = document.getElementById("castGo");
+    if (go) go.classList.toggle("hidden", !native);
+    const note = document.getElementById("castNote");
+    if (note) note.textContent = isIOSDevice()
+      ? "Este modelo de TV não tem AirPlay. No iPhone, use um adaptador/cabo HDMI ou um Android para espelhar."
+      : "Em alguns aparelhos o caminho pode variar. A TV exibirá a tela inteira do celular.";
+    el.classList.remove("hidden");
+    setTimeout(() => {
+      const target = native ? go : document.getElementById("castClose");
+      if (target) try { target.focus(); } catch (e) {}
+    }, 80);
+  }
+  function closeCastPrompt() { const el = document.getElementById("castPrompt"); if (el) el.classList.add("hidden"); }
+  function wireCast() {
+    const b = document.getElementById("btnCast");
+    if (b) b.addEventListener("click", openCastPrompt);
+    const close = document.getElementById("castClose");
+    if (close) close.addEventListener("click", closeCastPrompt);
+    const go = document.getElementById("castGo");
+    if (go) go.addEventListener("click", () => {
+      if (window.NCDevice && window.NCDevice.openCastSettings) {
+        closeCastPrompt();
+        try { window.NCDevice.openCastSettings(); } catch (e) {}
+      } else {
+        toast("Abra as configurações do Android e toque em Transmitir/Espelhar tela.", "");
+      }
+    });
+    updateCastButton();
+  }
+  function wireUpdate() {
+    const go = document.getElementById("updGo"), later = document.getElementById("updLater");
+    if (go) go.addEventListener("click", () => {
+      const cfg = state.updates || {};
+      const url = updateHref(cfg.apkUrl);
+      if (!url) { toast("Link da atualização não configurado.", "err"); return; }
+      dismissUpdate(Number(cfg.versionCode) || 0);
+      try {
+        if (window.NCDevice && window.NCDevice.openExternal) window.NCDevice.openExternal(url);
+        else window.open(url, "_blank");
+      } catch (e) { try { location.href = url; } catch (e2) {} }
+    });
+    if (later) later.addEventListener("click", () => {
+      const cfg = state.updates || {};
+      dismissUpdate(Number(cfg.versionCode) || 0);
+    });
+  }
   async function getJSON(pathAndQuery) {
     const r = await fetch(DB + pathAndQuery, { cache: "no-store" });
     if (!r.ok) throw new Error("HTTP " + r.status);
@@ -752,6 +1107,20 @@
     const r = await fetch(DB + pathAndQuery, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
+  }
+  async function deleteJSON(pathAndQuery) {
+    const r = await fetch(DB + pathAndQuery, { method: "DELETE" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    try { return await r.json(); } catch (e) { return null; }
+  }
+  function agoShort(ms) {
+    const t = Number(ms) || 0;
+    if (!t) return "nunca";
+    const d = Date.now() - t;
+    if (d < 60e3) return "agora";
+    if (d < 3600e3) return Math.floor(d / 60e3) + " min";
+    if (d < 86400e3) return Math.floor(d / 3600e3) + " h";
+    return Math.floor(d / 86400e3) + " d";
   }
   /* ---------------- autenticacao / dispositivo ---------------- */
   const fmtDate = (ms) => {
@@ -791,11 +1160,12 @@
     if (!id) { id = "web" + randHex(8); try { localStorage.setItem(LS_DEVICE, id); } catch (e) {} }
     const ua = navigator.userAgent || "";
     const m = /Android\s+([\d.]+)/i.exec(ua);
+    const tvUa = /(?:SmartTV|SMART-TV|Web0S|webOS|Tizen|BRAVIA|Android TV|GoogleTV|Google TV|AFT[A-Z0-9]|HbbTV|NetCast|Roku)/i.test(ua);
     return {
       platform: "web", deviceId: id, androidVersion: m ? m[1] : "Web", sdkInt: 0,
       manufacturer: navigator.vendor || "Web", brand: "", model: navigator.platform || "Navegador",
       device: "web", product: "web", hardware: "", fingerprint: "", securityPatch: "",
-      appVersion: "web", packageName: location.host, isEmulator: false,
+      appVersion: "web", packageName: location.host, isEmulator: false, isTV: tvUa,
     };
   }
   function deviceLabel(d) {
@@ -806,6 +1176,19 @@
     if (d.androidVersion) parts.push("Android " + d.androidVersion);
     else if (d.sdkInt) parts.push("API " + d.sdkInt);
     return parts.filter(Boolean).join(" · ");
+  }
+  function isIOSDevice() { return /iPhone|iPad|iPod/i.test(navigator.userAgent || ""); }
+  function isTvDevice(d) {
+    const p = String((d && d.platform) || "").toLowerCase();
+    if (d && d.isTV === true) return true;
+    if (p === "tv" || p === "webos" || p === "tizen") return true;
+    return /(?:SmartTV|SMART-TV|Web0S|webOS|Tizen|BRAVIA|Android TV|GoogleTV|Google TV|AFT[A-Z0-9]|HbbTV|NetCast|Roku)/i.test(navigator.userAgent || "");
+  }
+  function isPhoneDevice(d) {
+    if (!d || isTvDevice(d)) return false;
+    const p = String(d.platform || "").toLowerCase();
+    if (p === "android") return true;
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
   }
   function shortId(id) { const s = String(id || ""); return s.length > 14 ? s.slice(0, 8) + "…" + s.slice(-4) : s; }
   function accountInfo(a) {
@@ -839,13 +1222,169 @@
     }
     const lgDev = document.getElementById("lgDev");
     if (lgDev) lgDev.innerHTML = "Dispositivo: <b>" + esc(deviceLabel(dev)) + "</b><br>ID do aparelho: <b>" + esc(shortId(dev && dev.deviceId)) + "</b>";
+    applyBranding();
   }
   function saveSession(code) { try { localStorage.setItem(LS_SESSION, JSON.stringify({ code: String(code), at: Date.now() })); } catch (e) {} }
   function clearSession() { try { localStorage.removeItem(LS_SESSION); } catch (e) {} }
   function savedCode() { try { const s = JSON.parse(localStorage.getItem(LS_SESSION) || "null"); return s && s.code ? String(s.code) : ""; } catch (e) { return ""; } }
+  function saveCredentials(code, pin) { try { localStorage.setItem(LS_CREDS, JSON.stringify({ code: String(code), pin: String(pin), at: Date.now() })); } catch (e) {} }
+  function savedCredentials() {
+    try { const o = JSON.parse(localStorage.getItem(LS_CREDS) || "null"); return o && /^\d{5}$/.test(o.code) && /^\d{4}$/.test(o.pin) ? o : null; } catch (e) { return null; }
+  }
+  function hideEntry() { const e = document.getElementById("entry"); if (e) e.classList.add("hidden"); }
+  function refErr(msg) { const el = document.getElementById("refErr"); if (el) el.textContent = msg || ""; }
+  function refErr2(msg) { const el = document.getElementById("refErr2"); if (el) el.textContent = msg || ""; }
+  function showEntry() {
+    state.authReady = true;
+    const e = document.getElementById("entry");
+    if (e) e.classList.remove("hidden");
+    hideLogin();
+    const step = document.getElementById("refStep"), done = document.getElementById("refDone");
+    if (step) step.classList.remove("hidden");
+    if (done) done.classList.add("hidden");
+    refErr(""); refErr2("");
+    setTimeout(() => { focusAuthField(document.getElementById("refCode")); }, 80);
+  }
+  let refPending = null;
+  async function startReferralSignup() {
+    const input = document.getElementById("refCode");
+    const btn = document.getElementById("refGo");
+    const ref = String((input && input.value) || "").replace(/\D/g, "");
+    refErr("");
+    if (ref.length !== 5) { refErr("Digite o código de 5 dígitos."); if (input) input.focus(); return; }
+    if (btn) btn.disabled = true;
+    try {
+      const all = (await getJSON("/accounts.json")) || {};
+      if (ref !== "00000") {
+        const a = all[ref];
+        if (!a) throw new Error("Código de indicação inválido.");
+        if (a.blocked === true || a.status === "bloqueado") throw new Error("Este código de indicação não está ativo.");
+      }
+      const codes = new Set(Object.keys(all));
+      let code = "";
+      do { code = String(10000 + Math.floor(Math.random() * 90000)); } while (codes.has(code));
+      const lookups = new Set(Object.values(all).filter(Boolean).map((a) => a.pinLookup).filter(Boolean));
+      let pin = "", lookup = "";
+      do { pin = String(1000 + Math.floor(Math.random() * 9000)); lookup = await sha256Hex("newcine-pin|" + pin); } while (lookups.has(lookup));
+      const salt = randHex(8);
+      refPending = { ref, code, pin, salt, pinHash: await pinHash(code, pin, salt), pinLookup: lookup };
+      const nc = document.getElementById("refNewCode"), np = document.getElementById("refNewPin");
+      if (nc) nc.textContent = code;
+      if (np) np.textContent = pin;
+      const step = document.getElementById("refStep"), done = document.getElementById("refDone");
+      if (step) step.classList.add("hidden");
+      if (done) done.classList.remove("hidden");
+      refErr2("");
+      setTimeout(() => { focusAuthField(document.getElementById("refName")); }, 80);
+    } catch (e) {
+      refErr((e && e.message) || "Falha ao validar o código.");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function confirmReferralSignup() {
+    const btn = document.getElementById("refOk");
+    const nameEl = document.getElementById("refName");
+    const name = String((nameEl && nameEl.value) || "").trim().replace(/\s+/g, " ");
+    refErr2("");
+    if (!refPending) { refErr2("Refaça a indicação."); return; }
+    if (name.length < 3 || name.split(" ").filter(Boolean).length < 2) { refErr2("Digite seu nome e sobrenome."); if (nameEl) nameEl.focus(); return; }
+    if (btn) btn.disabled = true;
+    try {
+      const now = Date.now();
+      const pending = refPending;
+      const referrer = pending.ref !== "00000" ? pending.ref : "";
+      const body = {
+        code: pending.code, name, status: "teste", createdAt: now, expiresAt: now + 7 * 864e5, maxScreens: 1,
+        pinHash: pending.pinHash, pinSalt: pending.salt, pinLookup: pending.pinLookup,
+        referralCode: pending.ref, referredBy: referrer, referralAt: now, signup: "referral", blocked: false,
+        notes: "Cadastro por indicação" + (referrer ? " de " + referrer : ""),
+      };
+      await patchJSON("/accounts/" + encodeURIComponent(pending.code) + ".json", body);
+      if (referrer) await patchJSON("/accounts/" + encodeURIComponent(referrer) + "/referrals/" + encodeURIComponent(pending.code) + ".json", { code: pending.code, name, at: now });
+      refPending = null;
+      saveCredentials(pending.code, pending.pin);
+      const lc = document.getElementById("lgCode"), lp = document.getElementById("lgPin");
+      if (lc) lc.value = pending.code;
+      if (lp) lp.value = pending.pin;
+      hideEntry();
+      const err = await loginAccount(pending.code, pending.pin);
+      if (err) { showLogin(err); }
+    } catch (e) {
+      refErr2("Falha ao criar a conta: " + ((e && e.message) || "tente novamente."));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  function wireEntry() {
+    const entry = document.getElementById("entry");
+    if (!entry) return;
+    const code = document.getElementById("refCode");
+    const go = document.getElementById("refGo"), exist = document.getElementById("refExist"), ok = document.getElementById("refOk");
+    if (code) {
+      code.addEventListener("input", () => { code.value = code.value.replace(/\D/g, "").slice(0, 5); refErr(""); });
+      code.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        if (String(code.value || "").length === 5) { e.preventDefault(); startReferralSignup(); }
+      });
+    }
+    if (go) go.addEventListener("click", startReferralSignup);
+    if (exist) exist.addEventListener("click", () => { hideEntry(); showLogin(""); });
+    if (ok) ok.addEventListener("click", confirmReferralSignup);
+    const name = document.getElementById("refName");
+    if (name) name.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      if (String(name.value || "").trim().split(/\s+/).filter(Boolean).length >= 2) { e.preventDefault(); confirmReferralSignup(); }
+    });
+  }
+  function fitAuthViewport() {
+    const vv = window.visualViewport;
+    const h = vv ? Math.round(vv.height) : window.innerHeight;
+    const top = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+    const root = document.documentElement;
+    if (root) {
+      root.style.setProperty("--auth-vh", h + "px");
+      root.style.setProperty("--auth-top", top + "px");
+    }
+  }
+  function keepFieldVisible(el) {
+    const box = el && el.closest ? el.closest(".login") : null;
+    if (!box) return;
+    setTimeout(() => {
+      try {
+        const br = box.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const pad = 12;
+        if (r.top < br.top + pad) box.scrollTop += r.top - (br.top + pad);
+        else if (r.bottom > br.bottom - pad) box.scrollTop += r.bottom - (br.bottom - pad);
+      } catch (e) {}
+    }, 120);
+  }
+  function wireAuthViewport() {
+    fitAuthViewport();
+    window.addEventListener("resize", fitAuthViewport);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", () => {
+        fitAuthViewport();
+        const a = document.activeElement;
+        if (a && a.matches && a.matches(".login input")) keepFieldVisible(a);
+      });
+      window.visualViewport.addEventListener("scroll", fitAuthViewport);
+    }
+    document.addEventListener("focusin", (e) => {
+      const t = e.target;
+      if (t && t.matches && t.matches(".login input")) {
+        keepFieldVisible(t);
+        setTimeout(() => keepFieldVisible(t), 320);
+      }
+    });
+  }
   function showLogin(msg) {
     state.authReady = true;
     live.expanded = false;
+    hideEntry();
+    hideNickSetup();
+    closeLiveCfg();
     const sc = document.getElementById("stageCard");
     if (sc) sc.classList.remove("expanded");
     document.body.classList.remove("chooser-mode", "live-expanded");
@@ -854,8 +1393,14 @@
     const err = document.getElementById("lgErr");
     if (err) err.textContent = msg || "";
     renderAuthUI();
+    const cred = savedCredentials();
+    if (cred) {
+      const c = document.getElementById("lgCode"), p = document.getElementById("lgPin");
+      if (c && !c.value) c.value = cred.code;
+      if (p && !p.value) p.value = cred.pin;
+    }
     syncWebFull();
-    setTimeout(() => { const c = document.getElementById("lgCode"); if (c && !c.value) try { c.focus(); } catch (e) {} }, 60);
+    setTimeout(() => { focusAuthField(document.getElementById("lgCode")); }, 80);
   }
   function hideLogin() {
     const lg = document.getElementById("login");
@@ -867,32 +1412,80 @@
   async function findAccount(code) {
     try { return await getJSON("/accounts/" + encodeURIComponent(String(code)) + ".json"); } catch (e) { return null; }
   }
-  function checkAccount(a) {
+  function maxScreensOf(a) { return Math.max(1, Math.min(MAX_SCREENS, Math.floor(Number(a && a.maxScreens) || 1))); }
+  function deviceLimit(a) { return maxScreensOf(a); }
+  function accountDevices(a) {
+    const out = {};
+    const src = a && a.devices && typeof a.devices === "object" ? a.devices : {};
+    Object.keys(src).forEach((id) => { if (id && src[id] && typeof src[id] === "object") out[id] = src[id]; });
+    const primary = a && (a.deviceId || a.device || "");
+    if (primary && !out[primary]) out[primary] = { deviceId: primary, deviceName: (a && a.deviceName) || "" };
+    return out;
+  }
+  function deviceNick(d) { return String((d && (d.nick || d.apelido)) || "").trim(); }
+  function currentDeviceId() { return (state.device && state.device.deviceId) || ""; }
+  function currentDeviceEntry(a) { const id = currentDeviceId(); return id ? accountDevices(a || state.account || {})[id] || null : null; }
+  function currentNick(a) { return deviceNick(currentDeviceEntry(a)); }
+  function needsNickname(a) { return !!a && !currentNick(a); }
+  function sortedAccountDevices(a) {
+    const src = accountDevices(a);
+    return Object.keys(src).map((id) => Object.assign({ deviceId: id }, src[id]))
+      .sort((x, y) => (Number(y.lastSeen) || 0) - (Number(x.lastSeen) || 0));
+  }
+  async function saveDeviceNick(deviceId, nick) {
+    const a = state.account;
+    if (!a || !deviceId) throw new Error("Sessão inválida.");
+    const clean = String(nick || "").trim().replace(/\s+/g, " ").slice(0, 30);
+    if (clean.length < 2) throw new Error("Informe um apelido com pelo menos 2 caracteres.");
+    const now = Date.now();
+    await patchJSON("/accounts/" + encodeURIComponent(a.code) + "/devices/" + encodeURIComponent(deviceId) + ".json", { nick: clean, nickAt: now });
+    a.devices = Object.assign({}, a.devices || {});
+    a.devices[deviceId] = Object.assign({}, accountDevices(a)[deviceId] || {}, { nick: clean, nickAt: now });
+    return clean;
+  }
+  function checkAccount(a, opts) {
     if (!a) return "Código não encontrado.";
     const st = accountInfo(a);
     if (st.key === "expirado") return a.status === "bloqueado" || a.blocked ? "Acesso bloqueado. Fale com o suporte." : "Acesso expirado em " + fmtDate(a.expiresAt) + ". Renove seu acesso.";
-    const bound = a.deviceId || a.device || "";
-    if (bound && state.device && bound !== state.device.deviceId) return "Este código já está vinculado a outro dispositivo.";
+    const id = (state.device && state.device.deviceId) || "";
+    if (!id) return "";
+    const devices = accountDevices(a);
+    if (devices[id]) return "";
+    if (!(opts && opts.allowNew)) return "Este aparelho não está autorizado. Entre com o código e o PIN.";
+    const limit = deviceLimit(a);
+    if (Object.keys(devices).length >= limit) {
+      return limit > 1 ? "Limite de " + limit + " telas atingido. Fale com o suporte." : "Este código já está vinculado a outro dispositivo.";
+    }
     return "";
   }
-  async function bindAccount(a) {
-    const d = state.device || {};
-    const now = Date.now();
-    const info = {
+  function deviceInfo(d, now) {
+    d = d || {};
+    return {
       deviceId: d.deviceId, deviceName: deviceLabel(d), androidVersion: d.androidVersion || "", sdkInt: d.sdkInt || 0,
       manufacturer: d.manufacturer || "", model: d.model || "", brand: d.brand || "", hardware: d.hardware || "",
       platform: d.platform || "", lastSeen: now,
     };
-    const body = {
-      deviceId: d.deviceId, deviceName: info.deviceName, androidVersion: info.androidVersion,
-      manufacturer: info.manufacturer, model: info.model, lastLogin: now, lastSeen: now,
-    };
-    if (!a.boundAt) body.boundAt = now;
+  }
+  async function bindAccount(a) {
+    const d = state.device || {};
+    const now = Date.now();
+    const info = deviceInfo(d, now);
+    const isPrimary = !(a.deviceId || a.device || "");
+    const body = { lastLogin: now, lastSeen: now };
+    if (isPrimary) {
+      body.deviceId = d.deviceId;
+      body.deviceName = info.deviceName;
+      body.androidVersion = info.androidVersion;
+      body.manufacturer = info.manufacturer;
+      body.model = info.model;
+      if (!a.boundAt) body.boundAt = now;
+    }
     if (!a.status) body.status = "teste";
     if (!a.maxScreens) body.maxScreens = 1;
     await patchJSON("/accounts/" + encodeURIComponent(a.code) + ".json", body);
     await patchJSON("/accounts/" + encodeURIComponent(a.code) + "/devices/" + encodeURIComponent(d.deviceId) + ".json", Object.assign({ loginAt: now }, info));
     await patchJSON("/sessions/" + encodeURIComponent(a.code) + "/" + encodeURIComponent(d.deviceId) + ".json", Object.assign({ code: a.code, loginAt: now }, info));
+    return info;
   }
   async function loginAccount(code, pin) {
     const btn = document.getElementById("lgEnter");
@@ -902,24 +1495,37 @@
     if (a.pinHash) ok = (await pinHash(code, pin, a.pinSalt)) === a.pinHash;
     else if (a.pin) ok = String(a.pin) === String(pin);
     if (!ok) return "Código ou PIN inválidos.";
-    const bad = checkAccount(a);
+    const bad = checkAccount(a, { allowNew: true });
     if (bad) return bad;
-    if (!a.deviceId) {
-      await bindAccount(a);
-      a.deviceId = state.device.deviceId;
-      a.deviceName = deviceLabel(state.device);
+    const devId = state.device.deviceId;
+    const known = !!accountDevices(a)[devId];
+    if (!known) {
+      const info = await bindAccount(a);
+      a.devices = Object.assign({}, a.devices || {}, { [devId]: info });
+      if (!a.deviceId) { a.deviceId = devId; a.deviceName = info.deviceName; }
+      a.lastSeen = info.lastSeen;
+      if (!a.maxScreens) a.maxScreens = 1;
     } else {
       const now = Date.now();
+      const info = deviceInfo(state.device, now);
       await patchJSON("/accounts/" + encodeURIComponent(code) + ".json", { lastLogin: now, lastSeen: now });
-      await patchJSON("/sessions/" + encodeURIComponent(code) + "/" + encodeURIComponent(state.device.deviceId) + ".json", { code: code, lastSeen: now, deviceName: deviceLabel(state.device) });
+      await patchJSON("/accounts/" + encodeURIComponent(code) + "/devices/" + encodeURIComponent(devId) + ".json", info);
+      await patchJSON("/sessions/" + encodeURIComponent(code) + "/" + encodeURIComponent(devId) + ".json", { code: code, lastSeen: now, deviceName: info.deviceName });
       a.lastSeen = now;
+      if (!a.maxScreens) a.maxScreens = 1;
+      a.devices = Object.assign({}, a.devices || {}, { [devId]: Object.assign({}, accountDevices(a)[devId] || {}, info) });
     }
     state.account = a;
     state.restoreMsg = "";
     saveSession(code);
+    saveCredentials(code, pin);
     renderAuthUI();
     hideLogin();
     if (btn) btn.disabled = false;
+    if (needsNickname(a)) {
+      showNickSetup({ forced: true, onDone: async () => { startHeartbeat(); if (!state.appStarted) await startApp(); } });
+      return "";
+    }
     startHeartbeat();
     if (!state.appStarted) await startApp();
     return "";
@@ -930,17 +1536,17 @@
     const a = await findAccount(code);
     if (!a) { clearSession(); return false; }
     const bad = checkAccount(a);
-    if (bad) { state.restoreMsg = bad; showLogin(bad); return false; }
-    if (!a.deviceId || a.deviceId !== state.device.deviceId) {
+    if (bad) {
       clearSession();
-      state.restoreMsg = a.deviceId ? "Este código está vinculado a outro dispositivo." : "Entre com o código e o PIN para vincular este aparelho.";
-      showLogin(state.restoreMsg);
+      state.restoreMsg = bad;
+      showLogin(bad);
       return false;
     }
     state.account = a;
     const now = Date.now();
     try {
       await patchJSON("/accounts/" + encodeURIComponent(code) + ".json", { lastSeen: now });
+      await patchJSON("/accounts/" + encodeURIComponent(code) + "/devices/" + encodeURIComponent(state.device.deviceId) + ".json", deviceInfo(state.device, now));
       await patchJSON("/sessions/" + encodeURIComponent(code) + "/" + encodeURIComponent(state.device.deviceId) + ".json", { code: code, lastSeen: now, deviceName: deviceLabel(state.device) });
     } catch (e) {}
     return true;
@@ -955,7 +1561,7 @@
     if (now - auth.lastCheck > 5 * 60 * 1000) {
       auth.lastCheck = now;
       const a = await findAccount(state.account.code);
-      const bad = checkAccount(a) || (a && a.deviceId && a.deviceId !== state.device.deviceId ? "Este código está vinculado a outro dispositivo." : "");
+      const bad = checkAccount(a);
       if (bad) {
         state.account = a;
         renderAuthUI();
@@ -1003,14 +1609,51 @@
       el.addEventListener("input", () => {
         el.value = el.value.replace(/\D/g, "");
         authError("");
-        if (el === code && el.value.length === 5 && pin) pin.focus();
+        if (el === code && el.value.length === 5 && pin) focusAuthField(pin);
         if (el === pin && el.value.length === 4) submit();
       });
-      el.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+      el.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        if (el === code && String(code.value || "").length === 5) { e.preventDefault(); focusAuthField(pin); }
+        else if (el === pin && String(pin.value || "").length === 4) { e.preventDefault(); submit(); }
+      });
     });
   }
 
   const isHttps = () => location.protocol === "https:";
+  const blocksHttp = () => isHttps() && !window.NCDevice;
+  function resolveEndpoint() {
+    try {
+      if (/\.workers\.dev$|\.pages\.dev$/i.test(location.hostname)) return location.origin + "/api/resolve-vod";
+    } catch (e) {}
+    return RESOLVE_VOD;
+  }
+  function isPrivateUrl(url) {
+    try {
+      const h = new URL(url).hostname.toLowerCase();
+      if (h === "localhost" || h.endsWith(".local") || h === "0.0.0.0") return true;
+      const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+      if (!m) return false;
+      const a = +m[1], b = +m[2];
+      return a === 10 || a === 127 || a === 0 || a === 255 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+    } catch (e) { return true; }
+  }
+  async function resolveHttps(url) {
+    if (!url || /^https:\/\//i.test(url)) return url;
+    if (!blocksHttp() || !/^http:\/\//i.test(url) || isPrivateUrl(url)) return "";
+    const hit = httpsCache.get(url);
+    if (hit && hit.exp > Date.now()) return hit.url;
+    try {
+      const r = await fetch(resolveEndpoint() + "?url=" + encodeURIComponent(url), { cache: "no-store" });
+      const j = await r.json();
+      const out = j && typeof j.url === "string" ? j.url : "";
+      if (/^https:\/\//i.test(out) && !/\/bloqueado\.mp4(\?|#|$)/i.test(out)) {
+        httpsCache.set(url, { url: out, exp: Date.now() + 180000 });
+        return out;
+      }
+    } catch (e) {}
+    return "";
+  }
   function loadSettings() {
     try {
       const s = JSON.parse(localStorage.getItem(LS_SETTINGS) || "{}");
@@ -1051,6 +1694,67 @@
     if (location.hash) location.hash = "#/";
     app.innerHTML = "";
     showLogin("Sessão encerrada.");
+  }
+
+  /* ---------------- apelido do dispositivo ---------------- */
+  function isCfgOpen() { const m = $("#liveCfg"); return !!m && !m.classList.contains("hidden"); }
+  function nickLabel(deviceId, a) {
+    const d = accountDevices(a || state.account || {})[deviceId];
+    return (d && (d.deviceName || d.model)) || (state.device && state.device.deviceName) || "este aparelho";
+  }
+  function showNickSetup(opts) {
+    opts = opts || {};
+    const forced = !!opts.forced;
+    const deviceId = opts.deviceId || currentDeviceId();
+    const a = state.account || {};
+    const cur = opts.current != null ? String(opts.current) : deviceNick(accountDevices(a)[deviceId]);
+    const sug = $("#nickSug");
+    if (sug) sug.innerHTML = NICK_SUGGESTIONS.map((s) => '<button type="button" data-nick="' + esc(s) + '">' + esc(s) + "</button>").join("");
+    const sub = $("#nickSub");
+    if (sub) sub.innerHTML = forced
+      ? "Dê um nome para reconhecer <b>" + esc(nickLabel(deviceId, a)) + "</b> na sua conta. Você pode alterar depois em Configuração."
+      : "Renomeie <b>" + esc(nickLabel(deviceId, a)) + "</b>. Use de 2 a 30 caracteres.";
+    const inp = $("#nickInput");
+    if (inp) inp.value = cur || "";
+    const err = $("#nickErr"); if (err) err.textContent = "";
+    const close = $("#nickClose"); if (close) close.classList.toggle("hidden", forced);
+    state.nick = { forced, deviceId, onDone: opts.onDone || null };
+    const m = $("#nickSetup"); if (m) m.classList.remove("hidden");
+    setTimeout(() => { const i = $("#nickInput"); if (i) { try { i.focus(); i.select(); } catch (e) {} } }, 80);
+  }
+  function hideNickSetup() {
+    const m = $("#nickSetup"); if (m) m.classList.add("hidden");
+    state.nick = { forced: false, deviceId: "", onDone: null };
+  }
+  async function commitNick() {
+    const inp = $("#nickInput");
+    const err = $("#nickErr");
+    const val = String((inp && inp.value) || "").trim().replace(/\s+/g, " ");
+    if (val.length < 2) { if (err) err.textContent = "Informe um apelido com pelo menos 2 caracteres."; if (inp) inp.focus(); return; }
+    if (val.length > 30) { if (err) err.textContent = "Use no máximo 30 caracteres."; return; }
+    const btn = $("#nickSave"); if (btn) btn.disabled = true;
+    try {
+      await saveDeviceNick(state.nick.deviceId, val);
+      const cb = state.nick.onDone;
+      hideNickSetup();
+      if (cb) await cb();
+      else { renderAuthUI(); if (isCfgOpen()) await openLiveCfg(); }
+      toast("Apelido salvo: " + val, "ok");
+    } catch (e) {
+      if (err) err.textContent = (e && e.message) || "Não foi possível salvar. Tente novamente.";
+    } finally { if (btn) btn.disabled = false; }
+  }
+  function wireNickSetup() {
+    const save = $("#nickSave"); if (save) save.addEventListener("click", commitNick);
+    const inp = $("#nickInput"); if (inp) inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commitNick(); } });
+    const sug = $("#nickSug");
+    if (sug) sug.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-nick]");
+      if (!b) return;
+      const i = $("#nickInput"); if (i) { i.value = b.getAttribute("data-nick"); i.focus(); }
+    });
+    const close = $("#nickClose");
+    if (close) close.addEventListener("click", () => { if (!state.nick.forced) hideNickSetup(); });
   }
   function lockLandscape() {
     try {
@@ -1122,12 +1826,24 @@
   }
 
   /* ---------------- data ---------------- */
+  function channelSortName(name) {
+    let s = String(name || "").trim();
+    const m = s.match(/^(as|os|a|o)\s+/i);
+    if (m) s = s.slice(m[0].length);
+    return s;
+  }
+  function channelCompare(a, b) {
+    const an = String(a.name || "").trim(), bn = String(b.name || "").trim();
+    const aNum = /^\d/.test(an), bNum = /^\d/.test(bn);
+    if (aNum !== bNum) return aNum ? 1 : -1;
+    return channelSortName(an).localeCompare(channelSortName(bn), "pt-BR", { sensitivity: "base", numeric: true });
+  }
   async function loadChannels() {
     const raw = await getJSON("/channels.json");
     state.channels = Object.entries(raw || {})
       .map(([id, c]) => ({ id, ...c }))
       .filter((c) => c && c.name && !c.disabled && c.active !== false)
-      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+      .sort(channelCompare);
     state.ready.channels = true;
   }
   async function loadSeries() {
@@ -1343,6 +2059,7 @@
       focusEl(first);
       first.classList.add("tv-focus");
     });
+    applyBranding();
   }
   function whoCard(kind, title, desc, badge) {
     const route = kind === "tv" ? "live" : kind === "mv" ? "movies" : "series";
@@ -1407,25 +2124,41 @@
     if (isMovies) setupInfinite();
     if (tvMode) requestAnimationFrame(() => { const el = $(".hstrip .card") || $("#catalogGrid .card") || $(".who-card"); if (el) focusEl(el); });
   }
-  let io = null;
-  function setupInfinite() {
-    if (io) io.disconnect();
+  let io = null, infiniteFallback = false;
+  function paintInfinite() {
     const sentinel = $("#sentinel");
     if (!sentinel) return;
+    if (state.movies.done) { sentinel.textContent = "Fim do catálogo"; return; }
+    if (infiniteFallback) {
+      sentinel.innerHTML = '<button class="btn sm" type="button" id="moreMovies">Carregar mais</button>';
+      const b = $("#moreMovies");
+      if (b) b.addEventListener("click", moreMovies);
+    } else sentinel.textContent = "Carregando mais…";
+  }
+  async function moreMovies() {
+    if (state.movies.done || state.movies.loading) return;
+    const sentinel = $("#sentinel");
+    if (sentinel) sentinel.textContent = "Carregando mais…";
+    try { await loadMovies(false); } catch (e) { if (sentinel) sentinel.textContent = "Erro ao carregar"; return; }
+    const grid = $("#catalogGrid");
+    if (grid) {
+      const start = grid.children.length;
+      const add = state.movies.items.slice(start).map((m) => posterHTML(m, "Filme", 'data-movie="' + esc(m.id) + '"')).join("");
+      grid.insertAdjacentHTML("beforeend", add);
+      bindCards();
+      const label = $("#countLabel"); if (label) label.textContent = grid.children.length + "+ itens";
+      const label2 = $("#countLabel2"); if (label2) label2.textContent = grid.children.length;
+    }
+    paintInfinite();
+  }
+  function setupInfinite() {
+    if (io) { io.disconnect(); io = null; }
+    const sentinel = $("#sentinel");
+    if (!sentinel) return;
+    infiniteFallback = typeof window.IntersectionObserver !== "function";
+    if (infiniteFallback) { paintInfinite(); return; }
     io = new IntersectionObserver(async (ents) => {
-      if (!ents[0].isIntersecting || state.movies.done || state.movies.loading) return;
-      sentinel.textContent = "Carregando mais…";
-      try { await loadMovies(false); } catch (e) { sentinel.textContent = "Erro ao carregar"; return; }
-      const grid = $("#catalogGrid");
-      if (grid) {
-        const start = grid.children.length;
-        const add = state.movies.items.slice(start).map((m) => posterHTML(m, "Filme", 'data-movie="' + esc(m.id) + '"')).join("");
-        grid.insertAdjacentHTML("beforeend", add);
-        bindCards();
-        const label = $("#countLabel"); if (label) label.textContent = grid.children.length + "+ itens";
-        const label2 = $("#countLabel2"); if (label2) label2.textContent = grid.children.length;
-      }
-      sentinel.textContent = state.movies.done ? "Fim do catálogo" : "Carregando mais…";
+      if (ents[0].isIntersecting) await moreMovies();
     }, { rootMargin: "600px" });
     io.observe(sentinel);
   }
@@ -1443,7 +2176,7 @@
       else if (state.liveGroup !== "Todos" && (c.group || "") !== state.liveGroup) return false;
       if (q && !norm(c.name + " " + (c.group || "")).includes(q)) return false;
       return true;
-    });
+    }).sort(channelCompare);
   }
   function epgFor(id) {
     if (!state.epg || !state.epg[id]) return [];
@@ -1583,6 +2316,7 @@
     const v = $("#liveVideo");
     if (!v) return;
     live.video = v;
+    startLiveGuard();
     v.addEventListener("playing", () => { live.ok = true; clearTimeout(live.watchdog); setStatus("live"); showOverlay(false); syncLivePlay(); });
     v.addEventListener("pause", syncLivePlay);
     v.addEventListener("play", syncLivePlay);
@@ -1732,18 +2466,25 @@
     if (!live.sources.length) { showOverlay(false); toast("Este canal só tem fonte DASH (.mpd), não suportada no navegador.", "err"); return; }
     trySource();
   }
-  function trySource() {
+  async function trySource() {
+    clearTimeout(live.retry); live.retry = 0;
     const v = live.video;
     if (!v) return;
     const gen = ++live.gen;
     clearTimeout(live.watchdog);
     live.ok = false;
     destroyHls();
-    const url = live.sources[live.idx];
+    let url = live.sources[live.idx];
     if (!url) { showOverlay(false); return; }
-    if (isHttps() && /^http:\/\//i.test(url)) {
-      if (live.idx + 1 < live.sources.length) { live.idx++; return trySource(); }
-      showOverlay(false); toast("Fonte HTTP bloqueada em página HTTPS. Abra o HTML direto no navegador.", "err"); return;
+    if (blocksHttp() && /^http:\/\//i.test(url)) {
+      showOverlay(true);
+      const resolved = await resolveHttps(url);
+      if (gen !== live.gen) return;
+      if (resolved) url = resolved;
+      else {
+        if (live.idx + 1 < live.sources.length) { live.idx++; return trySource(); }
+        showOverlay(false); toast("Fonte HTTP bloqueada em página HTTPS. Use o aplicativo.", "err"); return;
+      }
     }
     showOverlay(true);
     const isHls = /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url);
@@ -1801,7 +2542,36 @@
       showOverlay(false);
       toast("Canal fora do ar.", "err");
       const empty = $("#stageEmpty"); if (empty) { empty.textContent = "Canal fora do ar. Tentando reconectar automaticamente…"; empty.classList.remove("hidden"); }
+      clearTimeout(live.retry);
+      live.retry = setTimeout(() => { if (state.currentChannel && live.video) { live.idx = 0; trySource(); } }, 8000);
     }
+  }
+  function startLiveGuard() {
+    clearInterval(live.monitor);
+    let lastT = 0, lastProg = Date.now(), tries = 0;
+    live.monitor = setInterval(() => {
+      const v = live.video;
+      if (!v) { lastProg = Date.now(); return; }
+      if (!live.ok || v.paused || document.hidden) { lastT = v.currentTime; lastProg = Date.now(); tries = 0; return; }
+      if (v.currentTime > lastT + 0.1) { lastT = v.currentTime; lastProg = Date.now(); tries = 0; return; }
+      if (Date.now() - lastProg < 10000) return;
+      lastProg = Date.now();
+      if (tries < 2) { tries++; liveStallRecover(); }
+      else { tries = 0; liveStallReload(); }
+    }, 3000);
+  }
+  function liveStallRecover() {
+    const v = live.video; if (!v) return;
+    showOverlay(true);
+    if (live.hls) { try { live.hls.startLoad(); } catch (e) {} }
+    else { try { v.load(); } catch (e) {} }
+    try { v.play().catch(() => {}); } catch (e) {}
+    setTimeout(() => { if (live.video === v && !v.paused && v.currentTime > 0 && v.readyState >= 2) showOverlay(false); }, 2500);
+  }
+  function liveStallReload() {
+    if (!state.currentChannel) return;
+    live.idx = 0;
+    trySource();
   }
   function destroyHls() {
     if (live.hls) { try { live.hls.destroy(); } catch (e) {} live.hls = null; }
@@ -1822,6 +2592,8 @@
     document.body.classList.remove("live-expanded");
     live.gen++;
     clearTimeout(live.watchdog);
+    clearInterval(live.monitor); live.monitor = 0;
+    clearTimeout(live.retry); live.retry = 0;
     destroyHls();
     live.video = null;
     live.ok = false;
@@ -1995,41 +2767,58 @@
   function openPlayer(item, meta) {
     const srcs = vodSources(item);
     if (!srcs.length) { toast("Sem fonte de vídeo para este item.", "err"); return; }
-    if (isHttps() && srcs.every((u) => /^http:\/\//i.test(u))) toast("Este item usa HTTP; em HTTPS pode não tocar. Abra o HTML direto no navegador.", "err");
     vod.sources = srcs;
     vod.idx = 0;
     $("#pvTitle").textContent = (meta && meta.title) || item.name || "—";
     $("#pvSub").textContent = (meta && meta.sub) || item.group || "";
     player.classList.remove("hidden");
+    document.body.classList.add("player-open");
+    document.documentElement.classList.add("player-open");
     showPUI(true);
     showLoad(true);
     tryVodSource();
     scheduleHide();
   }
-  function tryVodSource() {
+  async function tryVodSource() {
     const v = pvVideo;
     const gen = ++vod.gen;
+    clearTimeout(vod.watchdog);
+    v.onerror = null;
     destroyVodHls();
-    const url = vod.sources[vod.idx];
+    let url = vod.sources[vod.idx];
     if (!url) { closePlayer(); toast("Não foi possível tocar este vídeo.", "err"); return; }
     showLoad(true, vod.idx > 0 ? "Tentando outra fonte…" : "Carregando…");
-    if (isHttps() && /^http:\/\//i.test(url)) {
-      if (vod.idx + 1 < vod.sources.length) { vod.idx++; return tryVodSource(); }
-      toast("Fonte HTTP bloqueada em página HTTPS.", "err"); return;
+    if (blocksHttp() && /^http:\/\//i.test(url)) {
+      const resolved = await resolveHttps(url);
+      if (gen !== vod.gen) return;
+      if (resolved) url = resolved;
+      else {
+        if (vod.idx + 1 < vod.sources.length) { vod.idx++; return tryVodSource(); }
+        closePlayer();
+        toast("Fonte HTTP bloqueada em página HTTPS. Use o aplicativo.", "err");
+        return;
+      }
     }
+    vod.watchdog = setTimeout(() => { if (gen === vod.gen && v.readyState < 2) nextVodSource(); }, 20000);
     const isHls = /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url);
     if (isHls && window.Hls && window.Hls.isSupported()) {
       const hls = new window.Hls({ enableWorker: true });
       vod.hls = hls;
       hls.on(window.Hls.Events.MEDIA_ATTACHED, () => { if (gen === vod.gen) { try { hls.loadSource(url); } catch (e) {} } });
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => { if (gen === vod.gen) pvVideo.play().catch(() => {}); });
-      hls.on(window.Hls.Events.ERROR, (e, d) => { if (gen === vod.gen && d && d.fatal) { if (vod.idx + 1 < vod.sources.length) { vod.idx++; tryVodSource(); } } });
+      hls.on(window.Hls.Events.ERROR, (e, d) => { if (gen === vod.gen && d && d.fatal) nextVodSource(); });
       hls.attachMedia(v);
     } else {
       v.src = url;
-      v.onerror = () => { if (gen === vod.gen && vod.idx + 1 < vod.sources.length) { vod.idx++; tryVodSource(); } };
+      v.onerror = () => { if (gen === vod.gen) nextVodSource(); };
       v.play().catch(() => {});
     }
+  }
+  function nextVodSource() {
+    clearTimeout(vod.watchdog);
+    if (vod.idx + 1 < vod.sources.length) { vod.idx++; tryVodSource(); return; }
+    closePlayer();
+    toast("Não foi possível tocar este vídeo. Tente novamente.", "err");
   }
   function destroyVodHls() {
     if (vod.hls) { try { vod.hls.destroy(); } catch (e) {} vod.hls = null; }
@@ -2037,6 +2826,7 @@
   function closePlayer() {
     if (!player || player.classList.contains("hidden")) return;
     vod.gen++;
+    clearTimeout(vod.watchdog);
     destroyVodHls();
     try { pvVideo.pause(); } catch (e) {}
     pvVideo.removeAttribute("src");
@@ -2044,6 +2834,8 @@
     pvVideo.onerror = null;
     showLoad(false);
     player.classList.add("hidden");
+    document.body.classList.remove("player-open");
+    document.documentElement.classList.remove("player-open");
     if (fullscreenEl() === player) { try { document.exitFullscreen(); } catch (e) {} }
   }
   let hideTimer = 0;
@@ -2082,8 +2874,8 @@
       } catch (e) {}
     });
     pvVideo.addEventListener("volumechange", syncPVMute);
-    pvVideo.addEventListener("playing", () => showLoad(false));
-    pvVideo.addEventListener("canplay", () => showLoad(false));
+    pvVideo.addEventListener("playing", () => { clearTimeout(vod.watchdog); showLoad(false); });
+    pvVideo.addEventListener("canplay", () => { clearTimeout(vod.watchdog); showLoad(false); });
     pvVideo.addEventListener("waiting", () => { if (pvVideo.readyState < 3 && pvVideo.currentTime < 1) showLoad(true); });
     pvVideo.addEventListener("click", () => { showPUI(true); scheduleHide(); });
     let tapWasShown = null;
@@ -2137,34 +2929,178 @@
   }
   function closeMaratona() { if (maratona && !maratona.classList.contains("hidden")) maratona.classList.add("hidden"); }
 
-  /* ---------------- configuração (TV ao vivo) ---------------- */
-  function openLiveCfg() {
-    const cb = $("#cfgNotifyBack");
-    if (cb) cb.checked = !!state.settings.notifyBack;
-    const st = $("#cfgStatus");
-    if (st) {
+  /* ---------------- configuração ---------------- */
+  function renderCfgBody() {
+    const box = $("#cfgBody");
+    if (!box) return;
+    const a = state.account;
+    if (!a) { box.innerHTML = '<div class="empty-state">Faça login para ver as configurações.</div>'; return; }
+    const st = accountInfo(a);
+    const devId = currentDeviceId();
+    const rows = sortedAccountDevices(a);
+    const limit = maxScreensOf(a);
+    const used = rows.length;
+    const req = a.screenRequest && a.screenRequest.status === "pending" ? a.screenRequest : null;
+    const thisNick = currentNick(a);
+    const devHtml = rows.map((d) => {
+      const isThis = d.deviceId === devId;
+      const nick = deviceNick(d);
+      const online = Number(d.lastSeen) > 0 && Date.now() - Number(d.lastSeen) < 5 * 60 * 1000;
+      const meta = [d.deviceName || "", online ? "online agora" : "visto " + agoShort(d.lastSeen)].filter(Boolean).join(" · ");
+      return '<div class="devrow' + (isThis ? " this" : "") + '">' +
+        '<div class="devmain"><div class="devname">' + esc(nick || "Sem apelido") +
+        (isThis ? ' <span class="devtag">este aparelho</span>' : "") +
+        (nick ? "" : ' <span class="devtag pending">apelido pendente</span>') +
+        '</div><div class="devmeta">' + esc(meta) + '</div></div>' +
+        '<div class="devacts">' +
+        '<button class="btn sm" type="button" data-cfgact="rename" data-dev="' + esc(d.deviceId) + '">Renomear</button>' +
+        '<button class="btn sm danger" type="button" data-cfgact="unlink" data-dev="' + esc(d.deviceId) + '"' + (used <= 1 ? " disabled" : "") + '>Desvincular</button>' +
+        '</div></div>';
+    }).join("");
+    box.innerHTML =
+      '<section class="cfgsec"><div class="cfgsec-h"><h3>Conta</h3><span class="sp"></span><span class="ubadge ' + st.key + '">' + esc(st.label) + '</span></div>' +
+      '<div class="cfgkv"><span>Nome</span><b>' + esc(a.name || "Assinante") + '</b></div>' +
+      '<div class="cfgkv"><span>Código</span><b>' + esc(a.code) + '</b></div>' +
+      '<div class="cfgkv"><span>Validade</span><b>' + esc(a.expiresAt ? fmtDate(a.expiresAt) : "—") + '</b></div>' +
+      '<div class="cfgkv"><span>Este aparelho</span><b>' + esc(thisNick || "Sem apelido") + '</b></div>' +
+      '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="logout">Sair da conta</button></div></section>' +
+      '<section class="cfgsec"><div class="cfgsec-h"><h3>Meus dispositivos</h3><span class="sp"></span><span class="mut">' + used + ' de ' + limit + '</span></div>' +
+      (devHtml || '<div class="cfg-note">Nenhum dispositivo vinculado.</div>') +
+      '<div class="cfg-note' + (used <= 1 ? " warn" : "") + '">' + (used <= 1 ? "É necessário manter pelo menos 1 aparelho vinculado." : "Ao desvincular um aparelho, a vaga é liberada para outro.") + '</div></section>' +
+      '<section class="cfgsec"><div class="cfgsec-h"><h3>Telas</h3><span class="sp"></span><span class="mut">' + used + ' em uso</span></div>' +
+      '<div class="cfgkv"><span>Telas contratadas</span><b>' + limit + '</b></div>' +
+      (req
+        ? '<div class="cfg-note warn">Solicitação de <b>' + esc(req.want) + ' telas</b> em análise.</div>' +
+          '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cancel-request">Cancelar solicitação</button></div>'
+        : '<div class="cfg-actions">' +
+          '<button class="btn sm" type="button" data-cfgact="request-more"' + (limit >= MAX_SCREENS ? " disabled" : "") + '>+ Solicitar mais telas</button>' +
+          '<button class="btn sm" type="button" data-cfgact="request-less"' + (limit <= 1 ? " disabled" : "") + '>− Solicitar redução</button>' +
+          '</div><div class="cfg-note">Pedidos de alteração passam pela administração.</div>') +
+      '</section>' +
+      '<section class="cfgsec"><div class="cfgsec-h"><h3>Preferências</h3></div>' +
+      '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' +
+      '</section>' +
+      (isPhoneDevice(state.device)
+        ? '<section class="cfgsec"><div class="cfgsec-h"><h3>Transmitir para TV</h3></div>' +
+          '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cast">Espelhar na TV</button></div>' +
+          '<div class="cfg-note">Espelha a tela do celular via Miracast. Em iPhone, use adaptador HDMI.</div></section>'
+        : '') +
+      '<section class="cfgsec"><div class="cfgsec-h"><h3>Status dos canais</h3></div><div class="cfgstat" id="cfgStatus"></div></section>';
+    const cb = $("#cfgNotifyBack"); if (cb) cb.checked = !!state.settings.notifyBack;
+    const stEl = $("#cfgStatus");
+    if (stEl) {
       const total = state.channels.length;
       const off = state.channels.filter((c) => c.online === false).length;
-      st.innerHTML = "<b>" + total + "</b> canais · <b>" + (total - off) + "</b> no ar · <b>" + off + "</b> fora do ar";
+      stEl.innerHTML = "<b>" + total + "</b> canais · <b>" + (total - off) + "</b> no ar · <b>" + off + "</b> fora do ar";
     }
+    if (tvMode) maybeAutoFocus("#cfgBody button");
+  }
+  async function refreshAccountQuiet() {
+    if (!state.account || !state.account.code) return null;
+    try { const fresh = await findAccount(state.account.code); if (fresh) state.account = fresh; return fresh; } catch (e) { return null; }
+  }
+  async function openLiveCfg() {
+    const m = $("#liveCfg");
+    if (!m) return;
+    const fresh = await refreshAccountQuiet();
+    if (fresh) {
+      const bad = checkAccount(fresh);
+      if (bad) { stopHeartbeat(); clearSession(); state.account = null; closeLiveCfg(); showLogin(bad); return; }
+    }
+    renderCfgBody();
     const ver = $("#cfgVer");
     if (ver) ver.textContent = " · Versão " + ((state.device && state.device.appVersion) || "web");
-    const m = $("#liveCfg");
-    if (m) m.classList.remove("hidden");
-    if (tvMode) maybeAutoFocus("#cfgNotifyBack");
+    m.classList.remove("hidden");
+    if (tvMode) maybeAutoFocus("#cfgBody button");
   }
   function closeLiveCfg() { const m = $("#liveCfg"); if (m) m.classList.add("hidden"); }
+  async function unlinkDevice(deviceId) {
+    const a = state.account;
+    if (!a) return;
+    const rows = sortedAccountDevices(a);
+    if (rows.length <= 1) { toast("É necessário manter pelo menos 1 aparelho vinculado.", "err"); return; }
+    const d = accountDevices(a)[deviceId] || {};
+    const label = deviceNick(d) || d.deviceName || "este aparelho";
+    if (!window.confirm("Desvincular \u201c" + label + "\u201d? A vaga será liberada.")) return;
+    const isThis = deviceId === currentDeviceId();
+    try {
+      await deleteJSON("/accounts/" + encodeURIComponent(a.code) + "/devices/" + encodeURIComponent(deviceId) + ".json");
+      await deleteJSON("/sessions/" + encodeURIComponent(a.code) + "/" + encodeURIComponent(deviceId) + ".json").catch(() => {});
+      const remaining = rows.filter((r) => r.deviceId !== deviceId);
+      if (a.deviceId === deviceId) {
+        const next = remaining[0] || {};
+        await patchJSON("/accounts/" + encodeURIComponent(a.code) + ".json", {
+          deviceId: next.deviceId || "", deviceName: next.deviceName || "",
+          androidVersion: next.androidVersion || "", manufacturer: next.manufacturer || "", model: next.model || "",
+        });
+      }
+      if (isThis) {
+        stopHeartbeat(); clearSession(); state.account = null; state.appStarted = false;
+        closeLiveCfg(); if (location.hash) location.hash = "#/"; app.innerHTML = "";
+        showLogin("Este aparelho foi desvinculado.");
+        return;
+      }
+      await refreshAccountQuiet();
+      renderCfgBody(); renderAuthUI();
+      toast("Aparelho desvinculado. A vaga foi liberada.", "ok");
+    } catch (e) { toast("Falha ao desvincular: " + e.message, "err"); }
+  }
+  async function requestScreens(want) {
+    const a = state.account;
+    if (!a) return;
+    const limit = maxScreensOf(a);
+    const used = sortedAccountDevices(a).length;
+    want = Math.max(1, Math.min(MAX_SCREENS, Math.floor(Number(want) || 1)));
+    if (want === limit) { toast("Você já tem " + limit + " tela(s).", ""); return; }
+    if (want > limit) { /* aumento: sempre permitido */ }
+    if (want < used) { toast("Desvincule " + (used - want) + " aparelho(s) antes de reduzir para " + want + " tela(s).", "err"); return; }
+    try {
+      await patchJSON("/accounts/" + encodeURIComponent(a.code) + "/screenRequest.json", {
+        want, from: limit, status: "pending", createdAt: Date.now(), deviceId: currentDeviceId(), nick: currentNick(a),
+      });
+      a.screenRequest = { want, from: limit, status: "pending" };
+      renderCfgBody();
+      toast("Solicitação de " + want + " tela(s) enviada.", "ok");
+    } catch (e) { toast("Falha ao solicitar: " + e.message, "err"); }
+  }
+  async function cancelScreenRequest() {
+    const a = state.account;
+    if (!a) return;
+    try {
+      await deleteJSON("/accounts/" + encodeURIComponent(a.code) + "/screenRequest.json");
+      a.screenRequest = null;
+      renderCfgBody();
+      toast("Solicitação cancelada.", "");
+    } catch (e) { toast("Falha: " + e.message, "err"); }
+  }
   function bindLiveCfg() {
-    const cb = $("#cfgNotifyBack");
-    if (cb) cb.addEventListener("change", () => {
-      state.settings.notifyBack = !!cb.checked;
-      saveSettings();
-      toast(cb.checked ? "Notificações de retorno ativadas." : "Notificações de retorno desativadas.", cb.checked ? "ok" : "");
-    });
     const x = $("#cfgClose");
     if (x) x.addEventListener("click", closeLiveCfg);
     const m = $("#liveCfg");
-    if (m) m.addEventListener("click", (e) => { if (e.target === m) closeLiveCfg(); });
+    if (!m) return;
+    m.addEventListener("click", (e) => { if (e.target === m) closeLiveCfg(); });
+    m.addEventListener("change", (e) => {
+      if (e.target && e.target.id === "cfgNotifyBack") {
+        state.settings.notifyBack = !!e.target.checked;
+        saveSettings();
+        toast(e.target.checked ? "Notificações de retorno ativadas." : "Notificações de retorno desativadas.", e.target.checked ? "ok" : "");
+      }
+    });
+    m.addEventListener("click", (e) => {
+      const t = e.target.closest("[data-cfgact]");
+      if (!t) return;
+      const act = t.getAttribute("data-cfgact");
+      const dev = t.getAttribute("data-dev") || "";
+      if (act === "rename") {
+        const d = accountDevices(state.account || {})[dev] || {};
+        showNickSetup({ deviceId: dev, current: deviceNick(d), onDone: async () => { renderCfgBody(); renderAuthUI(); } });
+      } else if (act === "unlink") unlinkDevice(dev);
+      else if (act === "request-more") requestScreens(maxScreensOf(state.account) + 1);
+      else if (act === "request-less") requestScreens(maxScreensOf(state.account) - 1);
+      else if (act === "cancel-request") cancelScreenRequest();
+      else if (act === "cast") { closeLiveCfg(); openCastPrompt(); }
+      else if (act === "logout") { closeLiveCfg(); logout(); }
+    });
   }
 
   /* ---------------- binding ---------------- */
@@ -2224,7 +3160,18 @@
     try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} }
     try { el.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (e) {}
   }
+  function focusAuthField(el) {
+    if (!el) return;
+    try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} }
+    try { if (el.value && el.select) el.select(); } catch (e) {}
+  }
   function scopeRoot() {
+    const cast = $("#castPrompt");
+    if (cast && !cast.classList.contains("hidden")) return cast;
+    const entry = $("#entry");
+    if (entry && !entry.classList.contains("hidden")) return entry;
+    const login = $("#login");
+    if (login && !login.classList.contains("hidden")) return login;
     if (live.expanded) return $("#stageCard") || document;
     if (player && !player.classList.contains("hidden")) return player;
     if (detail && !detail.classList.contains("hidden")) return detail;
@@ -2299,6 +3246,11 @@
     setTimeout(() => maybeAutoFocus(sel), 80);
   }
   function wireDPad() {
+    const markTv = () => {
+      tvMode = true;
+      const a = document.activeElement;
+      if (a && a.classList && a !== document.body) a.classList.add("tv-focus");
+    };
     document.addEventListener("focusin", (e) => { if (tvMode && e.target && e.target.classList) e.target.classList.add("tv-focus"); });
     document.addEventListener("focusout", (e) => { if (e.target && e.target.classList) e.target.classList.remove("tv-focus"); });
     document.addEventListener("keydown", (e) => {
@@ -2311,36 +3263,36 @@
       if (back) {
         if (isInput) return;
         e.preventDefault();
-        tvMode = true;
+        markTv();
         goBackTV();
         return;
       }
-      if (e.key === "Enter") {
-        tvMode = true;
+      const ok = e.key === "Enter" || e.key === "Select" || e.key === "Accept" || e.keyCode === 13 || e.keyCode === 23;
+      if (ok) {
+        markTv();
         if (isInput) {
-          e.preventDefault();
-          e.target.blur();
-          requestAnimationFrame(() => moveFocus("down"));
+          // No TV, OK no campo abre o teclado virtual. Nao bloquear o comportamento padrao.
           return;
         }
         const a = document.activeElement;
-        if (a && a !== document.body && isShown(a) && !/INPUT|TEXTAREA/.test(a.tagName)) {
+        if (a && a !== document.body && isShown(a)) {
           e.preventDefault();
           a.click();
         } else {
+          e.preventDefault();
           moveFocus("down");
         }
         return;
       }
       const dirs = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
-      const d = dirs[e.key];
+      const keyDirs = { 37: "left", 38: "up", 39: "right", 40: "down" };
+      const d = dirs[e.key] || keyDirs[e.keyCode];
       if (!d) return;
-      tvMode = true;
+      markTv();
       if (isInput) {
         if (e.target.type === "range") return;
         if (d === "left" || d === "right") return;
         e.preventDefault();
-        e.target.blur();
         moveFocus(d);
         return;
       }
@@ -2359,6 +3311,7 @@
     state.favs = loadFavs();
     window.addEventListener("hashchange", setRoute);
     bindLiveCfg();
+    wireNickSetup();
     const liveCfgBtn = $("#btnLiveCfg"); if (liveCfgBtn) liveCfgBtn.addEventListener("click", openLiveCfg);
     const logoutBtn = $("#btnLogout"); if (logoutBtn) logoutBtn.addEventListener("click", logout);
     wireLandscape();
@@ -2369,6 +3322,8 @@
     detail.addEventListener("click", (e) => { if (e.target === detail) closeDetail(); });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        const cast = $("#castPrompt");
+        if (cast && !cast.classList.contains("hidden")) { closeCastPrompt(); return; }
         if (live.expanded) exitLiveExpand();
         else if (!player.classList.contains("hidden")) closePlayer();
         else if (!detail.classList.contains("hidden")) closeDetail();
@@ -2434,24 +3389,38 @@
     wireTopSearch();
     wireGlobal();
     wireLogin();
+    wireAuthViewport();
+    wireEntry();
+    wireUpdate();
     wireWebFull();
     bindPlayer();
     state.device = readDeviceInfo();
+    wireCast();
+    loadBranding();
+    checkUpdates();
     renderAuthUI();
     app.innerHTML = '<div class="empty-state">Verificando acesso…</div>';
     let ok = false;
     try { ok = await restoreSession(); } catch (e) { ok = false; }
     if (ok) {
       hideLogin();
-      await startApp();
+      if (needsNickname(state.account)) {
+        app.innerHTML = "";
+        showNickSetup({ forced: true, onDone: async () => { await startApp(); } });
+      } else {
+        await startApp();
+      }
     } else {
       app.innerHTML = "";
-      if (!state.account) showLogin(state.restoreMsg || "");
+      if (state.account) return;
+      if (state.restoreMsg) showLogin(state.restoreMsg);
+      else if (savedCredentials()) showLogin("");
+      else showEntry();
     }
   }
 
   window.__nc = state;
-  window.__ncApi = { applyStatus, loadStatus, openLiveCfg, closeLiveCfg, startChannel, selectOffline, requestChannelRecheck, renderChannelList, loginAccount, accountInfo, readDeviceInfo };
+  window.__ncApi = { applyStatus, loadStatus, openLiveCfg, closeLiveCfg, startChannel, selectOffline, requestChannelRecheck, renderChannelList, loginAccount, accountInfo, readDeviceInfo, openPlayer, blocksHttp, resolveHttps, saveDeviceNick, needsNickname, maxScreensOf };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
