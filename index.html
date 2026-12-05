@@ -4077,6 +4077,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (c) startChannel(c, true);
     }
     if (tvMode) maybeAutoFocus(state.currentChannel ? "#chlist .ch.on" : "#chlist .ch");
+    requestAnimationFrame(sizeLiveStage);
+    setTimeout(sizeLiveStage, 120);
+    setTimeout(sizeLiveStage, 500);
   }
   function renderChannelList() {
     var list = filteredChannels();
@@ -4188,12 +4191,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (!v) return;
     live.video = v;
     startLiveGuard();
+    v.addEventListener("loadedmetadata", function () {
+      return ensureLiveVideoVisible(v);
+    });
+    v.addEventListener("loadeddata", function () {
+      return ensureLiveVideoVisible(v);
+    });
     v.addEventListener("playing", function () {
       live.ok = true;
       clearTimeout(live.watchdog);
       setStatus("live");
       showOverlay(false);
       syncLivePlay();
+      sizeLiveStage();
+      ensureLiveVideoVisible(v);
     });
     v.addEventListener("pause", syncLivePlay);
     v.addEventListener("play", syncLivePlay);
@@ -4299,6 +4310,40 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var card = $("#stageCard");
     if (card) card.classList.toggle("expanded", !!live.expanded);
     document.body.classList.toggle("live-expanded", !!live.expanded);
+    requestAnimationFrame(sizeLiveStage);
+  }
+  function sizeLiveStage() {
+    try {
+      var stage = document.getElementById("stage");
+      var card = document.getElementById("stageCard");
+      if (!stage || !card) return;
+      if (card.classList.contains("expanded")) {
+        stage.style.height = "";
+        stage.style.paddingTop = "";
+        return;
+      }
+      var w = stage.clientWidth || stage.getBoundingClientRect() && stage.getBoundingClientRect().width || card.clientWidth || 0;
+      if (!w || w < 20) return;
+      stage.style.paddingTop = "0";
+      stage.style.height = Math.round(w * 9 / 16) + "px";
+    } catch (e) {}
+  }
+  function ensureLiveVideoVisible(v) {
+    try {
+      if (!v || !v.isConnected) return;
+      var r = v.getBoundingClientRect();
+      if (r.width > 8 && r.height > 8) return;
+      sizeLiveStage();
+      v.style.position = "absolute";
+      v.style.top = "0";
+      v.style.left = "0";
+      v.style.right = "0";
+      v.style.bottom = "0";
+      v.style.width = "100%";
+      v.style.height = "100%";
+      v.style.objectFit = "contain";
+      v.style.display = "block";
+    } catch (e) {}
   }
   function enterLiveExpand() {
     if (live.expanded) return;
@@ -6083,6 +6128,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
   }
   function wireGlobal() {
+    window.addEventListener("resize", function () {
+      sizeLiveStage();
+    });
+    window.addEventListener("orientationchange", function () {
+      setTimeout(sizeLiveStage, 250);
+    });
     document.addEventListener("error", function (e) {
       var img = e.target;
       if (!img || img.tagName !== "IMG") return;
