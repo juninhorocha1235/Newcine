@@ -1143,6 +1143,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     watchdog: 0,
     monitor: 0,
     retry: 0,
+    nativeTimer: 0,
+    nativeTried: false,
     stats: 0,
     ok: false,
     expanded: false,
@@ -4627,7 +4629,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var stage = document.getElementById("stage");
       var card = document.getElementById("stageCard");
       if (!stage || !card) return;
+      stage.style.width = "";
       if (card.classList.contains("expanded")) {
+        stage.style.height = "";
+        stage.style.paddingTop = "";
+        return;
+      }
+      if (window.CSS && CSS.supports && CSS.supports("aspect-ratio", "16/9")) {
         stage.style.height = "";
         stage.style.paddingTop = "";
         return;
@@ -4821,17 +4829,99 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     return cfg;
   }
+  function preferNativeHls(v) {
+    try {
+      if (isLegacyUi() || tvMode) return true;
+      if (state.device && isTvDevice(state.device)) return true;
+      return !!(v && v.canPlayType && v.canPlayType("application/vnd.apple.mpegurl"));
+    } catch (e) {
+      return false;
+    }
+  }
+  function attachNative(v, url, gen, onFail) {
+    clearTimeout(live.nativeTimer);
+    v.onerror = null;
+    v.src = url;
+    var fail = function fail() {
+      if (gen !== live.gen) return;
+      clearTimeout(live.nativeTimer);
+      v.onerror = null;
+      try {
+        v.removeAttribute("src");
+        v.load();
+      } catch (e) {}
+      onFail();
+    };
+    v.onerror = fail;
+    playSafe(v);
+    live.nativeTimer = setTimeout(function () {
+      if (gen === live.gen && v.readyState < 2 && v.currentTime < 0.5) fail();
+    }, 8000);
+  }
+  function attachHlsJs(v, url, gen) {
+    var hls = new window.Hls(hlsTuned(true));
+    live.hls = hls;
+    var netTries = 0,
+      medTries = 0;
+    hls.on(window.Hls.Events.MEDIA_ATTACHED, function () {
+      if (gen === live.gen) {
+        try {
+          hls.loadSource(url);
+        } catch (e) {}
+      }
+    });
+    hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
+      if (gen === live.gen) playSafe(v);
+    });
+    hls.on(window.Hls.Events.ERROR, function (e, d) {
+      if (gen !== live.gen || !d || !d.fatal) return;
+      if (d.type === window.Hls.ErrorTypes.NETWORK_ERROR && netTries < 3) {
+        netTries++;
+        setTimeout(function () {
+          if (gen === live.gen) {
+            try {
+              hls.startLoad();
+            } catch (err) {}
+          }
+        }, 600 * netTries);
+        return;
+      }
+      if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR && medTries < 2) {
+        medTries++;
+        try {
+          hls.recoverMediaError();
+        } catch (err) {}
+        return;
+      }
+      if (live.hls !== hls) return;
+      if (!live.nativeTried) {
+        live.nativeTried = true;
+        try {
+          hls.destroy();
+        } catch (err) {}
+        live.hls = null;
+        attachNative(v, url, gen, function () {
+          return nextSource();
+        });
+        return;
+      }
+      nextSource();
+    });
+    hls.attachMedia(v);
+    return hls;
+  }
   function trySource() {
     return _trySource.apply(this, arguments);
   }
   function _trySource() {
     _trySource = _asyncToGenerator(_regenerator().m(function _callee34() {
-      var v, gen, url, resolved, isHls, hls, netTries, medTries;
+      var v, gen, url, resolved, isHls, hlsJs, nativeFirst;
       return _regenerator().w(function (_context34) {
         while (1) switch (_context34.n) {
           case 0:
             clearTimeout(live.retry);
             live.retry = 0;
+            clearTimeout(live.nativeTimer);
             v = live.video;
             if (v) {
               _context34.n = 1;
@@ -4842,6 +4932,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             gen = ++live.gen;
             clearTimeout(live.watchdog);
             live.ok = false;
+            live.nativeTried = false;
             destroyHls();
             url = live.sources[live.idx];
             if (url) {
@@ -4896,43 +4987,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 9:
             showOverlay(true);
             isHls = /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url);
-            if (isHls && window.Hls && window.Hls.isSupported()) {
-              hls = new window.Hls(hlsTuned(true));
-              live.hls = hls;
-              netTries = 0, medTries = 0;
-              hls.on(window.Hls.Events.MEDIA_ATTACHED, function () {
-                if (gen === live.gen) {
-                  try {
-                    hls.loadSource(url);
-                  } catch (e) {}
-                }
+            hlsJs = !!(window.Hls && window.Hls.isSupported());
+            nativeFirst = isHls && preferNativeHls(v);
+            if (nativeFirst) {
+              live.nativeTried = true;
+              attachNative(v, url, gen, function () {
+                if (hlsJs) attachHlsJs(v, url, gen);else nextSource();
               });
-              hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
-                if (gen === live.gen) playSafe(v);
-              });
-              hls.on(window.Hls.Events.ERROR, function (e, d) {
-                if (gen !== live.gen || !d || !d.fatal) return;
-                if (d.type === window.Hls.ErrorTypes.NETWORK_ERROR && netTries < 3) {
-                  netTries++;
-                  setTimeout(function () {
-                    if (gen === live.gen) {
-                      try {
-                        hls.startLoad();
-                      } catch (err) {}
-                    }
-                  }, 600 * netTries);
-                  return;
-                }
-                if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR && medTries < 2) {
-                  medTries++;
-                  try {
-                    hls.recoverMediaError();
-                  } catch (err) {}
-                  return;
-                }
-                if (live.hls === hls) nextSource();
-              });
-              hls.attachMedia(v);
+            } else if (isHls && hlsJs) {
+              attachHlsJs(v, url, gen);
             } else {
               v.src = url;
               v.onerror = function () {
@@ -4941,7 +5004,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               playSafe(v);
             }
             live.watchdog = setTimeout(function () {
-              if (gen === live.gen && !live.ok && v.currentTime < 0.6) nextSource();
+              if (gen !== live.gen || live.ok || v.currentTime >= 0.6) return;
+              if (live.hls && !live.nativeTried) {
+                live.nativeTried = true;
+                try {
+                  live.hls.destroy();
+                } catch (e) {}
+                live.hls = null;
+                attachNative(v, url, gen, function () {
+                  return nextSource();
+                });
+                return;
+              }
+              nextSource();
             }, 13000);
           case 10:
             return _context34.a(2);
@@ -5065,6 +5140,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     trySource();
   }
   function destroyHls() {
+    clearTimeout(live.nativeTimer);
     if (live.hls) {
       try {
         live.hls.destroy();
@@ -6916,7 +6992,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (document.activeElement !== t) focusEl(t);
     moveFocus(dir);
     var a = document.activeElement;
-    if (a && !insidePad(a) && isShown(a)) padLast = a;
+    if (a && !insidePad(a) && isShown(a)) {
+      padLast = a;
+      if ((dir === "up" || dir === "down") && state.route === "live") {
+        var ch = a.closest && a.closest("#chlist .ch");
+        if (ch && !ch.classList.contains("on")) {
+          try {
+            ch.click();
+          } catch (e) {}
+        }
+      }
+    }
   }
   function padOk() {
     if (!padEnabled()) return;
@@ -6944,14 +7030,22 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function wirePad() {
     var pad = $("#screenPad");
     if (!pad) return;
-    pad.addEventListener("click", function (e) {
-      var b = e.target.closest ? e.target.closest("[data-pad]") : null;
+    var lastAt = 0,
+      lastAct = "";
+    var run = function run(e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-pad]") : null;
       if (!b) return;
       e.preventDefault();
       e.stopPropagation();
       var act = b.getAttribute("data-pad");
+      var now = Date.now();
+      if (act === lastAct && now - lastAt < 350) return;
+      lastAt = now;
+      lastAct = act;
       if (act === "ok") padOk();else padMove(act);
-    });
+    };
+    pad.addEventListener("pointerdown", run);
+    pad.addEventListener("click", run);
   }
   function goBackTV() {
     if (live.expanded) {
