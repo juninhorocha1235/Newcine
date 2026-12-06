@@ -4782,12 +4782,51 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     trySource();
   }
+  function isLegacyUi() {
+    try {
+      var d = document.documentElement;
+      return d.classList.contains("no-grid") || /[?&]legacy=1/.test(location.search);
+    } catch (e) {
+      return false;
+    }
+  }
+  function hlsTuned(isLive) {
+    var legacy = isLegacyUi();
+    var cfg = {
+      enableWorker: !legacy,
+      lowLatencyMode: false,
+      capLevelToPlayerSize: true,
+      startLevel: -1,
+      backBufferLength: isLive ? 30 : 60,
+      maxBufferLength: isLive ? 40 : 45,
+      maxMaxBufferLength: isLive ? 80 : 90,
+      maxBufferSize: 60 * 1000 * 1000,
+      manifestLoadingTimeOut: 15000,
+      manifestLoadingMaxRetry: 4,
+      manifestLoadingRetryDelay: 800,
+      levelLoadingTimeOut: 15000,
+      levelLoadingMaxRetry: 6,
+      levelLoadingRetryDelay: 800,
+      fragLoadingTimeOut: 30000,
+      fragLoadingMaxRetry: 6,
+      fragLoadingRetryDelay: 1000
+    };
+    if (isLive) {
+      cfg.liveSyncDurationCount = 3;
+      cfg.liveMaxLatencyDurationCount = 10;
+      cfg.maxLiveSyncPlaybackRate = 1.2;
+      cfg.highBufferWatchdogPeriod = 2;
+      cfg.nudgeMaxRetry = 4;
+      cfg.nudgeOffset = 0.2;
+    }
+    return cfg;
+  }
   function trySource() {
     return _trySource.apply(this, arguments);
   }
   function _trySource() {
     _trySource = _asyncToGenerator(_regenerator().m(function _callee34() {
-      var v, gen, url, resolved, isHls, hls;
+      var v, gen, url, resolved, isHls, hls, netTries, medTries;
       return _regenerator().w(function (_context34) {
         while (1) switch (_context34.n) {
           case 0:
@@ -4858,13 +4897,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             showOverlay(true);
             isHls = /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url);
             if (isHls && window.Hls && window.Hls.isSupported()) {
-              hls = new window.Hls({
-                enableWorker: true,
-                lowLatencyMode: true,
-                backBufferLength: 30,
-                maxBufferLength: 30
-              });
+              hls = new window.Hls(hlsTuned(true));
               live.hls = hls;
+              netTries = 0, medTries = 0;
               hls.on(window.Hls.Events.MEDIA_ATTACHED, function () {
                 if (gen === live.gen) {
                   try {
@@ -4876,7 +4911,26 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 if (gen === live.gen) playSafe(v);
               });
               hls.on(window.Hls.Events.ERROR, function (e, d) {
-                if (gen === live.gen && d && d.fatal) nextSource();
+                if (gen !== live.gen || !d || !d.fatal) return;
+                if (d.type === window.Hls.ErrorTypes.NETWORK_ERROR && netTries < 3) {
+                  netTries++;
+                  setTimeout(function () {
+                    if (gen === live.gen) {
+                      try {
+                        hls.startLoad();
+                      } catch (err) {}
+                    }
+                  }, 600 * netTries);
+                  return;
+                }
+                if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR && medTries < 2) {
+                  medTries++;
+                  try {
+                    hls.recoverMediaError();
+                  } catch (err) {}
+                  return;
+                }
+                if (live.hls === hls) nextSource();
               });
               hls.attachMedia(v);
             } else {
@@ -4974,7 +5028,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         tries = 0;
         return;
       }
-      if (Date.now() - lastProg < 10000) return;
+      if (Date.now() - lastProg < 7000) return;
       lastProg = Date.now();
       if (tries < 2) {
         tries++;
@@ -5472,7 +5526,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _tryVodSource() {
     _tryVodSource = _asyncToGenerator(_regenerator().m(function _callee38() {
-      var v, gen, url, resolved, isHls, hls;
+      var v, gen, url, resolved, isHls, hls, netTries, medTries;
       return _regenerator().w(function (_context38) {
         while (1) switch (_context38.n) {
           case 0:
@@ -5538,10 +5592,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }, 20000);
             isHls = /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url);
             if (isHls && window.Hls && window.Hls.isSupported()) {
-              hls = new window.Hls({
-                enableWorker: true
-              });
+              hls = new window.Hls(hlsTuned(false));
               vod.hls = hls;
+              netTries = 0, medTries = 0;
               hls.on(window.Hls.Events.MEDIA_ATTACHED, function () {
                 if (gen === vod.gen) {
                   try {
@@ -5553,7 +5606,26 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 if (gen === vod.gen) pvVideo.play().catch(function () {});
               });
               hls.on(window.Hls.Events.ERROR, function (e, d) {
-                if (gen === vod.gen && d && d.fatal) nextVodSource();
+                if (gen !== vod.gen || !d || !d.fatal) return;
+                if (d.type === window.Hls.ErrorTypes.NETWORK_ERROR && netTries < 3) {
+                  netTries++;
+                  setTimeout(function () {
+                    if (gen === vod.gen) {
+                      try {
+                        hls.startLoad();
+                      } catch (err) {}
+                    }
+                  }, 600 * netTries);
+                  return;
+                }
+                if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR && medTries < 2) {
+                  medTries++;
+                  try {
+                    hls.recoverMediaError();
+                  } catch (err) {}
+                  return;
+                }
+                if (vod.hls === hls) nextVodSource();
               });
               hls.attachMedia(v);
             } else {
