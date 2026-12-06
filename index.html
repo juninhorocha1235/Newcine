@@ -1145,6 +1145,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     retry: 0,
     nativeTimer: 0,
     nativeTried: false,
+    vcTimer: 0,
     stats: 0,
     ok: false,
     expanded: false,
@@ -4856,13 +4857,30 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     playSafe(v);
     live.nativeTimer = setTimeout(function () {
       if (gen === live.gen && v.readyState < 2 && v.currentTime < 0.5) fail();
-    }, 8000);
+    }, 5000);
   }
   function attachHlsJs(v, url, gen) {
     var hls = new window.Hls(hlsTuned(true));
     live.hls = hls;
     var netTries = 0,
       medTries = 0;
+    var toNative = function toNative() {
+      if (gen !== live.gen) return;
+      clearInterval(live.vcTimer);
+      live.vcTimer = 0;
+      if (live.nativeTried) {
+        nextSource();
+        return;
+      }
+      live.nativeTried = true;
+      try {
+        hls.destroy();
+      } catch (err) {}
+      if (live.hls === hls) live.hls = null;
+      attachNative(v, url, gen, function () {
+        return nextSource();
+      });
+    };
     hls.on(window.Hls.Events.MEDIA_ATTACHED, function () {
       if (gen === live.gen) {
         try {
@@ -4871,7 +4889,22 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
     });
     hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
-      if (gen === live.gen) playSafe(v);
+      if (gen !== live.gen) return;
+      playSafe(v);
+      clearInterval(live.vcTimer);
+      live.vcTimer = setInterval(function () {
+        if (gen !== live.gen) {
+          clearInterval(live.vcTimer);
+          live.vcTimer = 0;
+          return;
+        }
+        if (v.videoWidth > 0 || v.paused) return;
+        if (v.readyState >= 3 && v.currentTime > 2) {
+          clearInterval(live.vcTimer);
+          live.vcTimer = 0;
+          toNative();
+        }
+      }, 700);
     });
     hls.on(window.Hls.Events.ERROR, function (e, d) {
       if (gen !== live.gen || !d || !d.fatal) return;
@@ -4886,26 +4919,22 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }, 600 * netTries);
         return;
       }
-      if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR && medTries < 2) {
-        medTries++;
-        try {
-          hls.recoverMediaError();
-        } catch (err) {}
-        return;
+      if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
+        var det = String(d.details || "");
+        if (/fragParsing|bufferAppend|bufferIncompatible|manifestIncompatible|bufferCodec/i.test(det)) {
+          toNative();
+          return;
+        }
+        if (medTries < 2) {
+          medTries++;
+          try {
+            hls.recoverMediaError();
+          } catch (err) {}
+          return;
+        }
       }
       if (live.hls !== hls) return;
-      if (!live.nativeTried) {
-        live.nativeTried = true;
-        try {
-          hls.destroy();
-        } catch (err) {}
-        live.hls = null;
-        attachNative(v, url, gen, function () {
-          return nextSource();
-        });
-        return;
-      }
-      nextSource();
+      toNative();
     });
     hls.attachMedia(v);
     return hls;
@@ -4915,13 +4944,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _trySource() {
     _trySource = _asyncToGenerator(_regenerator().m(function _callee34() {
-      var v, gen, url, resolved, isHls, hlsJs, nativeFirst;
+      var v, gen, url, resolved, isMpd, isProgressive, isHls, hlsJs;
       return _regenerator().w(function (_context34) {
         while (1) switch (_context34.n) {
           case 0:
             clearTimeout(live.retry);
             live.retry = 0;
             clearTimeout(live.nativeTimer);
+            clearInterval(live.vcTimer);
+            live.vcTimer = 0;
             v = live.video;
             if (v) {
               _context34.n = 1;
@@ -4986,38 +5017,36 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             return _context34.a(2);
           case 9:
             showOverlay(true);
-            isHls = /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url);
+            isMpd = /\.mpd(\?|#|$)/i.test(url);
+            isProgressive = /\.(mp4|m4v|mov|webm|mkv|ogv|ogg)(\?|#|$)/i.test(url);
+            isHls = !isMpd && !isProgressive;
             hlsJs = !!(window.Hls && window.Hls.isSupported());
-            nativeFirst = isHls && preferNativeHls(v);
-            if (nativeFirst) {
-              live.nativeTried = true;
-              attachNative(v, url, gen, function () {
-                if (hlsJs) attachHlsJs(v, url, gen);else nextSource();
-              });
-            } else if (isHls && hlsJs) {
+            if (isHls && hlsJs) {
               attachHlsJs(v, url, gen);
             } else {
-              v.src = url;
-              v.onerror = function () {
-                if (gen === live.gen) nextSource();
-              };
-              playSafe(v);
+              attachNative(v, url, gen, function () {
+                return nextSource();
+              });
             }
             live.watchdog = setTimeout(function () {
               if (gen !== live.gen || live.ok || v.currentTime >= 0.6) return;
-              if (live.hls && !live.nativeTried) {
+              if (!live.nativeTried) {
                 live.nativeTried = true;
-                try {
-                  live.hls.destroy();
-                } catch (e) {}
-                live.hls = null;
+                clearInterval(live.vcTimer);
+                live.vcTimer = 0;
+                if (live.hls) {
+                  try {
+                    live.hls.destroy();
+                  } catch (e) {}
+                  live.hls = null;
+                }
                 attachNative(v, url, gen, function () {
                   return nextSource();
                 });
                 return;
               }
               nextSource();
-            }, 13000);
+            }, 25000);
           case 10:
             return _context34.a(2);
         }
@@ -5141,6 +5170,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function destroyHls() {
     clearTimeout(live.nativeTimer);
+    clearInterval(live.vcTimer);
+    live.vcTimer = 0;
     if (live.hls) {
       try {
         live.hls.destroy();
