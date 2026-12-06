@@ -749,6 +749,30 @@
     .no-grid .who-card{flex:1 1 260px;max-width:none}
   }
 
+  /* ---------- controle na tela (setas) ---------- */
+  html.pad-on,html.pad-on *{cursor:auto!important}
+  html.pad-on .pbtn,html.pad-on .pbtn *{cursor:pointer!important}
+  .screenpad{position:fixed;right:22px;bottom:22px;width:168px;height:168px;z-index:75;border-radius:50%;
+    background:radial-gradient(circle at 35% 28%,#2b303b,#111319 72%);
+    border:1px solid rgba(255,255,255,.14);
+    box-shadow:0 14px 34px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08);
+    opacity:.95;-webkit-user-select:none;user-select:none}
+  .screenpad.hidden{display:none!important}
+  .pbtn{position:absolute;width:52px;height:52px;border-radius:13px;display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);color:#e9edf7;padding:0}
+  .pbtn:active,.pbtn:focus{background:rgba(245,197,24,.22);border-color:rgba(245,197,24,.8);outline:0}
+  .pbtn.tv-focus{outline:2px solid var(--gold)!important;outline-offset:1px}
+  .p-up{left:58px;top:6px}
+  .p-down{left:58px;bottom:6px}
+  .p-left{left:6px;top:58px}
+  .p-right{right:6px;top:58px}
+  .p-ok{left:58px;top:58px;border-radius:50%;font-weight:800;font-size:15px;letter-spacing:.5px}
+  .parr{width:0;height:0;border-style:solid;border-color:transparent}
+  .parr.up{border-width:0 9px 13px 9px;border-bottom-color:#e9edf7}
+  .parr.down{border-width:13px 9px 0 9px;border-top-color:#e9edf7}
+  .parr.left{border-width:9px 13px 9px 0;border-right-color:#e9edf7}
+  .parr.right{border-width:9px 0 9px 13px;border-left-color:#e9edf7}
+  @media (max-width:700px){.screenpad{transform:scale(.82);transform-origin:100% 100%}}
 </style>
 
 <script>
@@ -954,6 +978,15 @@
   <div class="cfgfoot">As alterações são salvas automaticamente.<span id="cfgVer"></span></div>
 </div></div>
 
+<!-- Controle na tela -->
+<div id="screenPad" class="screenpad hidden" role="group" aria-label="Controle na tela">
+  <button class="pbtn p-up" type="button" data-pad="up" aria-label="Cima"><span class="parr up"></span></button>
+  <button class="pbtn p-left" type="button" data-pad="left" aria-label="Esquerda"><span class="parr left"></span></button>
+  <button class="pbtn p-ok" type="button" data-pad="ok" aria-label="OK">OK</button>
+  <button class="pbtn p-right" type="button" data-pad="right" aria-label="Direita"><span class="parr right"></span></button>
+  <button class="pbtn p-down" type="button" data-pad="down" aria-label="Baixo"><span class="parr down"></span></button>
+</div>
+
 <div id="toast" class="toast"></div>
 
 <script>
@@ -1130,6 +1163,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   };
   var httpsCache = new Map();
   var tvMode = false;
+  var padLast = null;
   var esc = function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return {
@@ -3047,12 +3081,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var s = JSON.parse(localStorage.getItem(LS_SETTINGS) || "{}");
       return {
         notifyBack: s.notifyBack !== false,
-        autoNext: s.autoNext === true
+        autoNext: s.autoNext === true,
+        showPad: s.showPad === true
       };
     } catch (e) {
       return {
         notifyBack: true,
-        autoNext: false
+        autoNext: false,
+        showPad: false
       };
     }
   }
@@ -4166,7 +4202,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       io.disconnect();
       io = null;
     }
-    if (tvMode && !textFieldFocused()) requestAnimationFrame(function () {
+    if ((tvMode || padEnabled()) && !textFieldFocused()) requestAnimationFrame(function () {
       var el = $(".hstrip .card") || $("#catalogGrid .card") || $(".who-card");
       if (el) focusEl(el);
     });
@@ -6206,9 +6242,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var meta = [d.deviceName || "", online ? "online agora" : "visto " + agoShort(d.lastSeen)].filter(Boolean).join(" · ");
       return '<div class="devrow' + (isThis ? " this" : "") + '">' + '<div class="devmain"><div class="devname">' + esc(nick || "Sem apelido") + (isThis ? ' <span class="devtag">este aparelho</span>' : "") + (nick ? "" : ' <span class="devtag pending">apelido pendente</span>') + '</div><div class="devmeta">' + esc(meta) + '</div></div>' + '<div class="devacts">' + '<button class="btn sm" type="button" data-cfgact="rename" data-dev="' + esc(d.deviceId) + '">Renomear</button>' + '<button class="btn sm danger" type="button" data-cfgact="unlink" data-dev="' + esc(d.deviceId) + '"' + (used <= 1 ? " disabled" : "") + '>Desvincular</button>' + '</div></div>';
     }).join("");
-    box.innerHTML = '<section class="cfgsec"><div class="cfgsec-h"><h3>Conta</h3><span class="sp"></span><span class="ubadge ' + st.key + '">' + esc(st.label) + '</span></div>' + '<div class="cfgkv"><span>Nome</span><b>' + esc(a.name || "Assinante") + '</b></div>' + '<div class="cfgkv"><span>Código</span><b>' + esc(a.code) + '</b></div>' + '<div class="cfgkv"><span>Validade</span><b>' + esc(a.expiresAt ? fmtDate(a.expiresAt) : "—") + '</b></div>' + '<div class="cfgkv"><span>Este aparelho</span><b>' + esc(thisNick || "Sem apelido") + '</b></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="logout">Sair da conta</button></div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Meus dispositivos</h3><span class="sp"></span><span class="mut">' + used + ' de ' + limit + '</span></div>' + (devHtml || '<div class="cfg-note">Nenhum dispositivo vinculado.</div>') + '<div class="cfg-note' + (used <= 1 ? " warn" : "") + '">' + (used <= 1 ? "É necessário manter pelo menos 1 aparelho vinculado." : "Ao desvincular um aparelho, a vaga é liberada para outro.") + '</div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Telas</h3><span class="sp"></span><span class="mut">' + used + ' em uso</span></div>' + '<div class="cfgkv"><span>Telas contratadas</span><b>' + limit + '</b></div>' + (req ? '<div class="cfg-note warn">Solicitação de <b>' + esc(req.want) + ' telas</b> em análise.</div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cancel-request">Cancelar solicitação</button></div>' : '<div class="cfg-actions">' + '<button class="btn sm" type="button" data-cfgact="request-more"' + (limit >= MAX_SCREENS ? " disabled" : "") + '>+ Solicitar mais telas</button>' + '<button class="btn sm" type="button" data-cfgact="request-less"' + (limit <= 1 ? " disabled" : "") + '>− Solicitar redução</button>' + '</div><div class="cfg-note">Pedidos de alteração passam pela administração.</div>') + '</section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Preferências</h3></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '</section>' + (isPhoneDevice(state.device) ? '<section class="cfgsec"><div class="cfgsec-h"><h3>Transmitir para TV</h3></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cast">Espelhar na TV</button></div>' + '<div class="cfg-note">Espelha a tela do celular via Miracast. Em iPhone, use adaptador HDMI.</div></section>' : '') + '<section class="cfgsec"><div class="cfgsec-h"><h3>Status dos canais</h3></div><div class="cfgstat" id="cfgStatus"></div></section>';
+    box.innerHTML = '<section class="cfgsec"><div class="cfgsec-h"><h3>Conta</h3><span class="sp"></span><span class="ubadge ' + st.key + '">' + esc(st.label) + '</span></div>' + '<div class="cfgkv"><span>Nome</span><b>' + esc(a.name || "Assinante") + '</b></div>' + '<div class="cfgkv"><span>Código</span><b>' + esc(a.code) + '</b></div>' + '<div class="cfgkv"><span>Validade</span><b>' + esc(a.expiresAt ? fmtDate(a.expiresAt) : "—") + '</b></div>' + '<div class="cfgkv"><span>Este aparelho</span><b>' + esc(thisNick || "Sem apelido") + '</b></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="logout">Sair da conta</button></div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Meus dispositivos</h3><span class="sp"></span><span class="mut">' + used + ' de ' + limit + '</span></div>' + (devHtml || '<div class="cfg-note">Nenhum dispositivo vinculado.</div>') + '<div class="cfg-note' + (used <= 1 ? " warn" : "") + '">' + (used <= 1 ? "É necessário manter pelo menos 1 aparelho vinculado." : "Ao desvincular um aparelho, a vaga é liberada para outro.") + '</div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Telas</h3><span class="sp"></span><span class="mut">' + used + ' em uso</span></div>' + '<div class="cfgkv"><span>Telas contratadas</span><b>' + limit + '</b></div>' + (req ? '<div class="cfg-note warn">Solicitação de <b>' + esc(req.want) + ' telas</b> em análise.</div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cancel-request">Cancelar solicitação</button></div>' : '<div class="cfg-actions">' + '<button class="btn sm" type="button" data-cfgact="request-more"' + (limit >= MAX_SCREENS ? " disabled" : "") + '>+ Solicitar mais telas</button>' + '<button class="btn sm" type="button" data-cfgact="request-less"' + (limit <= 1 ? " disabled" : "") + '>− Solicitar redução</button>' + '</div><div class="cfg-note">Pedidos de alteração passam pela administração.</div>') + '</section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Preferências</h3></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '<label class="cfgrow" for="cfgShowPad"><span><b>Controle visível na tela</b><small>Mostra um controle de setas no canto inferior direito para navegar com o mouse na TV.</small></span><input type="checkbox" id="cfgShowPad" /></label>' + '</section>' + (isPhoneDevice(state.device) ? '<section class="cfgsec"><div class="cfgsec-h"><h3>Transmitir para TV</h3></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cast">Espelhar na TV</button></div>' + '<div class="cfg-note">Espelha a tela do celular via Miracast. Em iPhone, use adaptador HDMI.</div></section>' : '') + '<section class="cfgsec"><div class="cfgsec-h"><h3>Status dos canais</h3></div><div class="cfgstat" id="cfgStatus"></div></section>';
     var cb = $("#cfgNotifyBack");
     if (cb) cb.checked = !!state.settings.notifyBack;
+    var pcb = $("#cfgShowPad");
+    if (pcb) pcb.checked = !!state.settings.showPad;
     var stEl = $("#cfgStatus");
     if (stEl) {
       var total = state.channels.length;
@@ -6506,6 +6544,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         state.settings.notifyBack = !!e.target.checked;
         saveSettings();
         toast(e.target.checked ? "Notificações de retorno ativadas." : "Notificações de retorno desativadas.", e.target.checked ? "ok" : "");
+      } else if (e.target && e.target.id === "cfgShowPad") {
+        state.settings.showPad = !!e.target.checked;
+        saveSettings();
+        refreshPad();
+        toast(e.target.checked ? "Controle na tela ativado." : "Controle na tela desativado.", e.target.checked ? "ok" : "");
       }
     });
     m.addEventListener("click", function (e) {
@@ -6692,6 +6735,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var sel = 'a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])';
     return $$(sel, root).filter(function (el) {
       if (el.disabled) return false;
+      if (el.closest && el.closest("#screenPad")) return false;
       if (el.getAttribute("tabindex") === "-1") return false;
       if (el.getAttribute("aria-hidden") === "true") return false;
       if (el.tagName === "INPUT" && el.type === "hidden") return false;
@@ -6778,6 +6822,65 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (el && isShown(el)) focusEl(el);
     });
   }
+  function padEnabled() {
+    return !!(state.settings && state.settings.showPad);
+  }
+  function insidePad(el) {
+    return !!(el && el.closest && el.closest("#screenPad"));
+  }
+  function padTarget() {
+    var a = document.activeElement;
+    if (a && a !== document.body && !insidePad(a) && isShown(a)) return a;
+    if (padLast && padLast.isConnected && isShown(padLast)) return padLast;
+    var el = initialFocus();
+    if (el && isShown(el)) return el;
+    var items = navItems(scopeRoot());
+    return items[0] || null;
+  }
+  function padMove(dir) {
+    if (!padEnabled()) return;
+    var t = padTarget();
+    if (!t) return;
+    if (document.activeElement !== t) focusEl(t);
+    moveFocus(dir);
+    var a = document.activeElement;
+    if (a && !insidePad(a) && isShown(a)) padLast = a;
+  }
+  function padOk() {
+    if (!padEnabled()) return;
+    if (insidePad(document.activeElement)) {
+      var t = padTarget();
+      if (t) focusEl(t);
+    }
+    var a = document.activeElement;
+    if (!a || a === document.body || insidePad(a)) {
+      moveFocus("down");
+      return;
+    }
+    if (isShown(a) && typeof a.click === "function") a.click();
+  }
+  function refreshPad() {
+    var pad = $("#screenPad");
+    if (!pad) return;
+    var on = padEnabled();
+    pad.classList.toggle("hidden", !on);
+    try {
+      document.documentElement.classList.toggle("pad-on", on);
+    } catch (e) {}
+    if (!on) padLast = null;
+  }
+  function wirePad() {
+    var pad = $("#screenPad");
+    if (!pad) return;
+    pad.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-pad]") : null;
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var act = b.getAttribute("data-pad");
+      if (act === "ok") padOk();else padMove(act);
+    });
+  }
   function goBackTV() {
     if (live.expanded) {
       exitLiveExpand();
@@ -6836,7 +6939,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
     } catch (e) {}
     document.addEventListener("focusin", function (e) {
-      if (tvMode && e.target && e.target.classList) e.target.classList.add("tv-focus");
+      var el = e.target;
+      if (el && el.classList && (tvMode || padEnabled()) && !insidePad(el)) el.classList.add("tv-focus");
+      if (el && el !== document.body && !insidePad(el)) padLast = el;
     });
     document.addEventListener("focusout", function (e) {
       if (e.target && e.target.classList) e.target.classList.remove("tv-focus");
@@ -6963,6 +7068,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
     }, true);
     state.settings = loadSettings();
+    refreshPad();
     state.continue = loadContinue();
     state.favs = loadFavs();
     window.addEventListener("hashchange", setRoute);
@@ -7045,6 +7151,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     initOverlayHistory();
     wireDPad();
+    wirePad();
   }
   window.__ncNativeBack = function () {
     if (live.expanded) {
