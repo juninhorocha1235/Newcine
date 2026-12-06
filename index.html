@@ -1146,6 +1146,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     nativeTimer: 0,
     nativeTried: false,
     vcTimer: 0,
+    external: false,
     stats: 0,
     ok: false,
     expanded: false,
@@ -4778,11 +4779,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     renderEpgCard(c);
     syncLiveFav();
-    live.sources = Array.from(new Set([c.url].concat((c.fontes || []).map(function (f) {
+    live.sources = orderByCodec(Array.from(new Set([c.url].concat((c.fontes || []).map(function (f) {
       return f.url;
     })).filter(Boolean))).filter(function (u) {
       return !/\.mpd(\?|#|$)/i.test(u);
-    });
+    }));
     live.idx = 0;
     if (!live.sources.length) {
       showOverlay(false);
@@ -4798,6 +4799,52 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     } catch (e) {
       return false;
     }
+  }
+  var LS_CODEC = "newcine.codec.v1";
+  function codecMap() {
+    try {
+      return JSON.parse(localStorage.getItem(LS_CODEC) || "{}") || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function markCodec(url, kind) {
+    try {
+      var m = codecMap();
+      m[url] = kind;
+      var ks = Object.keys(m);
+      if (ks.length > 500) {
+        var _iterator = _createForOfIteratorHelper(ks.slice(0, 120)),
+          _step;
+        try {
+          for (_iterator.s(); !(_step = _iterator.n()).done;) {
+            var k = _step.value;
+            delete m[k];
+          }
+        } catch (err) {
+          _iterator.e(err);
+        } finally {
+          _iterator.f();
+        }
+      }
+      localStorage.setItem(LS_CODEC, JSON.stringify(m));
+    } catch (e) {}
+  }
+  function orderByCodec(list) {
+    var m = codecMap();
+    var rank = function rank(u) {
+      return m[u] === "h264" ? 0 : m[u] === "hevc" ? 2 : 1;
+    };
+    return list.map(function (u, i) {
+      return {
+        u: u,
+        i: i
+      };
+    }).sort(function (a, b) {
+      return rank(a.u) - rank(b.u) || a.i - b.i;
+    }).map(function (x) {
+      return x.u;
+    });
   }
   function hlsTuned(isLive) {
     var legacy = isLegacyUi();
@@ -4868,6 +4915,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (gen !== live.gen) return;
       clearInterval(live.vcTimer);
       live.vcTimer = 0;
+      if (live.idx + 1 < live.sources.length) {
+        nextSource();
+        return;
+      }
       if (live.nativeTried) {
         nextSource();
         return;
@@ -4877,6 +4928,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         hls.destroy();
       } catch (err) {}
       if (live.hls === hls) live.hls = null;
+      try {
+        if (window.NCDevice && typeof NCDevice.playNative === "function") {
+          live.external = true;
+          clearTimeout(live.watchdog);
+          clearInterval(live.vcTimer);
+          live.vcTimer = 0;
+          NCDevice.playNative(url);
+          toast("Abrindo no player do aparelho…");
+          return;
+        }
+      } catch (e) {}
       attachNative(v, url, gen, function () {
         return nextSource();
       });
@@ -4898,7 +4960,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           live.vcTimer = 0;
           return;
         }
-        if (v.videoWidth > 0 || v.paused) return;
+        if (v.videoWidth > 0) {
+          markCodec(url, "h264");
+          clearInterval(live.vcTimer);
+          live.vcTimer = 0;
+          return;
+        }
+        if (v.paused) return;
         if (v.readyState >= 3 && v.currentTime > 2) {
           clearInterval(live.vcTimer);
           live.vcTimer = 0;
@@ -4922,6 +4990,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
         var det = String(d.details || "");
         if (/fragParsing|bufferAppend|bufferIncompatible|manifestIncompatible|bufferCodec/i.test(det)) {
+          markCodec(url, "hevc");
           toNative();
           return;
         }
@@ -4953,6 +5022,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             clearTimeout(live.nativeTimer);
             clearInterval(live.vcTimer);
             live.vcTimer = 0;
+            live.external = false;
             v = live.video;
             if (v) {
               _context34.n = 1;
@@ -5029,7 +5099,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               });
             }
             live.watchdog = setTimeout(function () {
+              if (live.external) return;
               if (gen !== live.gen || live.ok || v.currentTime >= 0.6) return;
+              if (live.idx + 1 < live.sources.length) {
+                nextSource();
+                return;
+              }
               if (!live.nativeTried) {
                 live.nativeTried = true;
                 clearInterval(live.vcTimer);
@@ -5116,6 +5191,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       tries = 0;
     live.monitor = setInterval(function () {
       var v = live.video;
+      if (live.external) {
+        lastProg = Date.now();
+        return;
+      }
       if (!v) {
         lastProg = Date.now();
         return;
@@ -5331,7 +5410,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _loadEpisodes() {
     _loadEpisodes = _asyncToGenerator(_regenerator().m(function _callee36(show) {
-      var eps, raw, grouped, _iterator2, _step2, e, s, n, k, ver, cur, body, seasons, sKeys, first, html, drawSeason, _t36;
+      var eps, raw, grouped, _iterator3, _step3, e, s, n, k, ver, cur, body, seasons, sKeys, first, html, drawSeason, _t36;
       return _regenerator().w(function (_context36) {
         while (1) switch (_context36.p = _context36.n) {
           case 0:
@@ -5353,10 +5432,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               return e && (e.url || e.fontes && e.fontes.length);
             });
             grouped = new Map();
-            _iterator2 = _createForOfIteratorHelper(eps);
+            _iterator3 = _createForOfIteratorHelper(eps);
             try {
-              for (_iterator2.s(); !(_step2 = _iterator2.n()).done;) {
-                e = _step2.value;
+              for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
+                e = _step3.value;
                 s = e.s || 0, n = e.e || 0, k = s + "|" + n;
                 ver = String(e.versao || "").toLowerCase();
                 cur = grouped.get(k);
@@ -5380,9 +5459,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 }
               }
             } catch (err) {
-              _iterator2.e(err);
+              _iterator3.e(err);
             } finally {
-              _iterator2.f();
+              _iterator3.f();
             }
             eps = Array.from(grouped.values());
             eps.forEach(function (e) {
@@ -6947,11 +7026,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       ccy = cr.top + cr.height / 2;
     var best = null,
       bestScore = Infinity;
-    var _iterator = _createForOfIteratorHelper(items),
-      _step;
+    var _iterator2 = _createForOfIteratorHelper(items),
+      _step2;
     try {
-      for (_iterator.s(); !(_step = _iterator.n()).done;) {
-        var _el = _step.value;
+      for (_iterator2.s(); !(_step2 = _iterator2.n()).done;) {
+        var _el = _step2.value;
         if (_el === cur) continue;
         var r = _el.getBoundingClientRect();
         var x = r.left + r.width / 2,
@@ -6984,9 +7063,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }
       }
     } catch (err) {
-      _iterator.e(err);
+      _iterator2.e(err);
     } finally {
-      _iterator.f();
+      _iterator2.f();
     }
     if (best) {
       focusEl(best);
