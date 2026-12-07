@@ -4906,6 +4906,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (gen === live.gen && v.readyState < 2 && v.currentTime < 0.5) fail();
     }, 5000);
   }
+  function launchNative(url) {
+    try {
+      if (window.NCDevice && typeof NCDevice.playNative === "function") {
+        live.external = true;
+        clearTimeout(live.watchdog);
+        clearInterval(live.vcTimer);
+        live.vcTimer = 0;
+        NCDevice.playNative(url);
+        toast("Abrindo no player do aparelho…");
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
   function attachHlsJs(v, url, gen) {
     var hls = new window.Hls(hlsTuned(true));
     live.hls = hls;
@@ -4928,17 +4942,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         hls.destroy();
       } catch (err) {}
       if (live.hls === hls) live.hls = null;
-      try {
-        if (window.NCDevice && typeof NCDevice.playNative === "function") {
-          live.external = true;
-          clearTimeout(live.watchdog);
-          clearInterval(live.vcTimer);
-          live.vcTimer = 0;
-          NCDevice.playNative(url);
-          toast("Abrindo no player do aparelho…");
-          return;
-        }
-      } catch (e) {}
+      if (launchNative(url)) return;
       attachNative(v, url, gen, function () {
         return nextSource();
       });
@@ -5115,6 +5119,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                   } catch (e) {}
                   live.hls = null;
                 }
+                if (launchNative(url)) return;
                 attachNative(v, url, gen, function () {
                   return nextSource();
                 });
@@ -7429,6 +7434,25 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     wireDPad();
     wirePad();
   }
+  window.ncNativeClosed = function () {
+    if (!live.external) return;
+    live.external = false;
+    live.ok = false;
+    live.idx = 0;
+    if (live.video) {
+      live.video.onerror = null;
+      try {
+        live.video.removeAttribute("src");
+        live.video.load();
+      } catch (e) {}
+    }
+    showOverlay(false);
+    var empty = $("#stageEmpty");
+    if (empty) {
+      empty.textContent = "Player fechado. Escolha um canal para assistir.";
+      empty.classList.remove("hidden");
+    }
+  };
   window.__ncNativeBack = function () {
     if (live.expanded) {
       exitLiveExpand();
