@@ -22,8 +22,8 @@
     --live:#22c55e; --warn:#f59e0b; --err:#ef4444; --radius:16px;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-  body{min-height:100vh}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;max-width:100%}
+  body{min-height:100vh;width:100%;overflow-x:clip}
   a{color:inherit;text-decoration:none}
   button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   img{display:block}
@@ -418,9 +418,6 @@
   .update-card .upd-vers b{display:block;color:#fff;font-size:15px;margin-top:3px}
   .update-card .upd-notes{background:#0a0c14;border:1px solid var(--line);border-radius:12px;padding:11px 12px;color:#c9d3ea;font-size:12.5px;line-height:1.55;white-space:pre-wrap;max-height:120px;overflow:auto;margin-bottom:2px}
   .update-card .lg-btn.ghost{background:#141827;border:1px solid var(--line);color:#c9d3ea}
-  .cast-card .cast-steps{margin:0 0 14px 18px;padding:0;color:#c9d3ea;font-size:13px;line-height:1.65}
-  .cast-card .cast-steps li{margin:0 0 7px}
-  .cast-card .cast-note{background:#0a0c14;border:1px solid var(--line);border-radius:12px;padding:11px 12px;color:#9aa5c2;font-size:12px;line-height:1.55;margin-bottom:2px}
 
   @media (max-height:640px){
     .login{padding:8px 12px}
@@ -606,9 +603,24 @@
     .who-card{height:auto;min-height:120px}
   }
   @media (max-width:1020px){
+    .topbar{gap:10px;padding:0 14px}
+    .brand{font-size:18px}
+    .brand .mark{width:28px;height:28px;border-radius:9px;font-size:15px}
+    .nav{margin-left:2px;gap:4px;min-width:0}
+    .nav a{padding:8px 11px;font-size:13px}
+    .nav a svg{width:15px;height:15px}
+    .topsearch{min-width:0;width:170px}
+    .topright{gap:6px;min-width:0}
+    .userchip{max-width:220px;flex:0 1 auto}
+    .userchip .utxt span{display:none}
+    .icbtn{width:36px;height:36px;border-radius:10px}
     .detail-hero{flex-direction:column;align-items:flex-start;padding:24px}
     .detail-poster{width:120px}
     .no-ar .detail-poster{width:120px;height:180px}
+  }
+  @media (max-width:820px){
+    .nav a svg{display:none}
+    .brand{font-size:17px}
   }
   @media (max-width:680px){
     .page{padding:18px 15px 60px}
@@ -626,7 +638,6 @@
     .stage-name{font-size:17px;left:14px;top:12px}
   }
   @media (max-width:560px){
-    #btnCast{display:none!important}
     .nav{display:none}
     .topsearch{display:none}
     .searchbar .topsearch{display:flex}
@@ -858,21 +869,6 @@
   </div>
 </div>
 
-<div id="castPrompt" class="login hidden">
-  <div class="login-card cast-card">
-    <div class="login-brand"><span class="mark">N</span><b>Transmitir para TV</b></div>
-    <p class="login-sub">Espelhe a tela do celular na TV. O Newcine continua rodando no celular.</p>
-    <ol class="cast-steps">
-      <li>Conecte o celular e a TV na mesma rede Wi-Fi.</li>
-      <li>Na TV, abra <b>Tela/Monitor sem fio</b> (Miracast).</li>
-      <li>No celular, toque em <b>Transmitir</b> ou <b>Espelhar tela</b> e escolha a TV.</li>
-    </ol>
-    <div class="cast-note" id="castNote">Em alguns aparelhos o caminho pode variar. A TV exibirá a tela inteira do celular.</div>
-    <button class="lg-btn" id="castGo" type="button">Abrir configurações</button>
-    <button class="lg-btn ghost" id="castClose" type="button">Fechar</button>
-  </div>
-</div>
-
 <div id="nickSetup" class="login hidden">
   <div class="login-card pos">
     <button class="icbtn nick-close" id="nickClose" type="button" title="Fechar">✕</button>
@@ -907,9 +903,6 @@
       <div class="utxt"><b id="uName">Assinante</b><span id="uMeta">—</span></div>
       <span class="ubadge teste" id="uStatus">Teste</span>
     </div>
-    <button class="icbtn hidden" id="btnCast" title="Transmitir para TV" aria-label="Transmitir para TV">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 20h.01"/></svg>
-    </button>
     <button class="icbtn" id="btnLiveCfg" title="Configuração">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
     </button>
@@ -1499,50 +1492,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }));
     return _checkUpdates.apply(this, arguments);
   }
-  function updateCastButton() {
-    var b = document.getElementById("btnCast");
-    if (!b) return;
-    b.classList.toggle("hidden", !isPhoneDevice(state.device));
-  }
-  function openCastPrompt() {
-    if (!isPhoneDevice(state.device)) return;
-    var el = document.getElementById("castPrompt");
-    if (!el) return;
-    var native = !!(window.NCDevice && window.NCDevice.openCastSettings);
-    var go = document.getElementById("castGo");
-    if (go) go.classList.toggle("hidden", !native);
-    var note = document.getElementById("castNote");
-    if (note) note.textContent = isIOSDevice() ? "Este modelo de TV não tem AirPlay. No iPhone, use um adaptador/cabo HDMI ou um Android para espelhar." : "Em alguns aparelhos o caminho pode variar. A TV exibirá a tela inteira do celular.";
-    el.classList.remove("hidden");
-    setTimeout(function () {
-      var target = native ? go : document.getElementById("castClose");
-      if (target) try {
-        target.focus();
-      } catch (e) {}
-    }, 80);
-  }
-  function closeCastPrompt() {
-    var el = document.getElementById("castPrompt");
-    if (el) el.classList.add("hidden");
-  }
-  function wireCast() {
-    var b = document.getElementById("btnCast");
-    if (b) b.addEventListener("click", openCastPrompt);
-    var close = document.getElementById("castClose");
-    if (close) close.addEventListener("click", closeCastPrompt);
-    var go = document.getElementById("castGo");
-    if (go) go.addEventListener("click", function () {
-      if (window.NCDevice && window.NCDevice.openCastSettings) {
-        closeCastPrompt();
-        try {
-          window.NCDevice.openCastSettings();
-        } catch (e) {}
-      } else {
-        toast("Abra as configurações do Android e toque em Transmitir/Espelhar tela.", "");
-      }
-    });
-    updateCastButton();
-  }
   function wireUpdate() {
     var go = document.getElementById("updGo"),
       later = document.getElementById("updLater");
@@ -1845,9 +1794,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (d.manufacturer && d.model && !String(d.model).toLowerCase().includes(String(d.manufacturer).toLowerCase())) parts.push(d.manufacturer + " " + d.model);else parts.push(d.model || d.manufacturer || "Dispositivo");
     if (d.androidVersion) parts.push("Android " + d.androidVersion);else if (d.sdkInt) parts.push("API " + d.sdkInt);
     return parts.filter(Boolean).join(" · ");
-  }
-  function isIOSDevice() {
-    return /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
   }
   function isTvDevice(d) {
     var p = String(d && d.platform || "").toLowerCase();
@@ -6675,7 +6621,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var meta = [d.deviceName || "", online ? "online agora" : "visto " + agoShort(d.lastSeen)].filter(Boolean).join(" · ");
       return '<div class="devrow' + (isThis ? " this" : "") + '">' + '<div class="devmain"><div class="devname">' + esc(nick || "Sem apelido") + (isThis ? ' <span class="devtag">este aparelho</span>' : "") + (nick ? "" : ' <span class="devtag pending">apelido pendente</span>') + '</div><div class="devmeta">' + esc(meta) + '</div></div>' + '<div class="devacts">' + '<button class="btn sm" type="button" data-cfgact="rename" data-dev="' + esc(d.deviceId) + '">Renomear</button>' + '<button class="btn sm danger" type="button" data-cfgact="unlink" data-dev="' + esc(d.deviceId) + '"' + (used <= 1 ? " disabled" : "") + '>Desvincular</button>' + '</div></div>';
     }).join("");
-    box.innerHTML = '<section class="cfgsec"><div class="cfgsec-h"><h3>Conta</h3><span class="sp"></span><span class="ubadge ' + st.key + '">' + esc(st.label) + '</span></div>' + '<div class="cfgkv"><span>Nome</span><b>' + esc(a.name || "Assinante") + '</b></div>' + '<div class="cfgkv"><span>Código</span><b>' + esc(a.code) + '</b></div>' + '<div class="cfgkv"><span>Validade</span><b>' + esc(a.expiresAt ? fmtDate(a.expiresAt) : "—") + '</b></div>' + '<div class="cfgkv"><span>Este aparelho</span><b>' + esc(thisNick || "Sem apelido") + '</b></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="logout">Sair da conta</button></div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Meus dispositivos</h3><span class="sp"></span><span class="mut">' + used + ' de ' + limit + '</span></div>' + (devHtml || '<div class="cfg-note">Nenhum dispositivo vinculado.</div>') + '<div class="cfg-note' + (used <= 1 ? " warn" : "") + '">' + (used <= 1 ? "É necessário manter pelo menos 1 aparelho vinculado." : "Ao desvincular um aparelho, a vaga é liberada para outro.") + '</div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Telas</h3><span class="sp"></span><span class="mut">' + used + ' em uso</span></div>' + '<div class="cfgkv"><span>Telas contratadas</span><b>' + limit + '</b></div>' + (req ? '<div class="cfg-note warn">Solicitação de <b>' + esc(req.want) + ' telas</b> em análise.</div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cancel-request">Cancelar solicitação</button></div>' : '<div class="cfg-actions">' + '<button class="btn sm" type="button" data-cfgact="request-more"' + (limit >= MAX_SCREENS ? " disabled" : "") + '>+ Solicitar mais telas</button>' + '<button class="btn sm" type="button" data-cfgact="request-less"' + (limit <= 1 ? " disabled" : "") + '>− Solicitar redução</button>' + '</div><div class="cfg-note">Pedidos de alteração passam pela administração.</div>') + '</section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Preferências</h3></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '<label class="cfgrow" for="cfgShowPad"><span><b>Controle visível na tela</b><small>Mostra um controle de setas no canto inferior direito para navegar com o mouse na TV.</small></span><input type="checkbox" id="cfgShowPad" /></label>' + '</section>' + (isPhoneDevice(state.device) ? '<section class="cfgsec"><div class="cfgsec-h"><h3>Transmitir para TV</h3></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cast">Espelhar na TV</button></div>' + '<div class="cfg-note">Espelha a tela do celular via Miracast. Em iPhone, use adaptador HDMI.</div></section>' : '') + '<section class="cfgsec"><div class="cfgsec-h"><h3>Status dos canais</h3></div><div class="cfgstat" id="cfgStatus"></div></section>';
+    box.innerHTML = '<section class="cfgsec"><div class="cfgsec-h"><h3>Conta</h3><span class="sp"></span><span class="ubadge ' + st.key + '">' + esc(st.label) + '</span></div>' + '<div class="cfgkv"><span>Nome</span><b>' + esc(a.name || "Assinante") + '</b></div>' + '<div class="cfgkv"><span>Código</span><b>' + esc(a.code) + '</b></div>' + '<div class="cfgkv"><span>Validade</span><b>' + esc(a.expiresAt ? fmtDate(a.expiresAt) : "—") + '</b></div>' + '<div class="cfgkv"><span>Este aparelho</span><b>' + esc(thisNick || "Sem apelido") + '</b></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="logout">Sair da conta</button></div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Meus dispositivos</h3><span class="sp"></span><span class="mut">' + used + ' de ' + limit + '</span></div>' + (devHtml || '<div class="cfg-note">Nenhum dispositivo vinculado.</div>') + '<div class="cfg-note' + (used <= 1 ? " warn" : "") + '">' + (used <= 1 ? "É necessário manter pelo menos 1 aparelho vinculado." : "Ao desvincular um aparelho, a vaga é liberada para outro.") + '</div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Telas</h3><span class="sp"></span><span class="mut">' + used + ' em uso</span></div>' + '<div class="cfgkv"><span>Telas contratadas</span><b>' + limit + '</b></div>' + (req ? '<div class="cfg-note warn">Solicitação de <b>' + esc(req.want) + ' telas</b> em análise.</div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cancel-request">Cancelar solicitação</button></div>' : '<div class="cfg-actions">' + '<button class="btn sm" type="button" data-cfgact="request-more"' + (limit >= MAX_SCREENS ? " disabled" : "") + '>+ Solicitar mais telas</button>' + '<button class="btn sm" type="button" data-cfgact="request-less"' + (limit <= 1 ? " disabled" : "") + '>− Solicitar redução</button>' + '</div><div class="cfg-note">Pedidos de alteração passam pela administração.</div>') + '</section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Preferências</h3></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '<label class="cfgrow" for="cfgShowPad"><span><b>Controle visível na tela</b><small>Mostra um controle de setas no canto inferior direito para navegar com o mouse na TV.</small></span><input type="checkbox" id="cfgShowPad" /></label>' + '</section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Status dos canais</h3></div><div class="cfgstat" id="cfgStatus"></div></section>';
     var cb = $("#cfgNotifyBack");
     if (cb) cb.checked = !!state.settings.notifyBack;
     var pcb = $("#cfgShowPad");
@@ -7012,10 +6958,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             return onDone;
           }()
         });
-      } else if (act === "unlink") unlinkDevice(dev);else if (act === "request-more") requestScreens(maxScreensOf(state.account) + 1);else if (act === "request-less") requestScreens(maxScreensOf(state.account) - 1);else if (act === "cancel-request") cancelScreenRequest();else if (act === "cast") {
-        closeLiveCfg();
-        openCastPrompt();
-      } else if (act === "logout") {
+      } else if (act === "unlink") unlinkDevice(dev);else if (act === "request-more") requestScreens(maxScreensOf(state.account) + 1);else if (act === "request-less") requestScreens(maxScreensOf(state.account) - 1);else if (act === "cancel-request") cancelScreenRequest();else if (act === "logout") {
         closeLiveCfg();
         logout();
       }
@@ -7150,8 +7093,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     } catch (e) {}
   }
   function scopeRoot() {
-    var cast = $("#castPrompt");
-    if (cast && !cast.classList.contains("hidden")) return cast;
     var entry = $("#entry");
     if (entry && !entry.classList.contains("hidden")) return entry;
     var login = $("#login");
@@ -7541,11 +7482,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
-        var cast = $("#castPrompt");
-        if (cast && !cast.classList.contains("hidden")) {
-          closeCastPrompt();
-          return;
-        }
         if (live.expanded) exitLiveExpand();else if (!player.classList.contains("hidden")) requestClosePlayer();else if (!detail.classList.contains("hidden")) requestCloseDetail();else if (!maratona.classList.contains("hidden")) requestCloseMaratona();else {
           var cfg = $("#liveCfg");
           if (cfg && !cfg.classList.contains("hidden")) closeLiveCfg();
@@ -7722,7 +7658,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             wireWebFull();
             bindPlayer();
             state.device = readDeviceInfo();
-            wireCast();
             loadBranding();
             checkUpdates();
             renderAuthUI();
