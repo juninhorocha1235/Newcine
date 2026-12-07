@@ -1145,6 +1145,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     retry: 0,
     nativeTimer: 0,
     nativeTried: false,
+    noVideoSignal: false,
     vcTimer: 0,
     external: false,
     stats: 0,
@@ -4879,20 +4880,92 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function preferNativeHls(v) {
     try {
-      if (isLegacyUi() || tvMode) return true;
-      if (state.device && isTvDevice(state.device)) return true;
-      return !!(v && v.canPlayType && v.canPlayType("application/vnd.apple.mpegurl"));
+      if (window.NCDevice && typeof NCDevice.playNative === "function") return false;
+      return true;
     } catch (e) {
       return false;
     }
   }
-  function attachNative(v, url, gen, onFail) {
+  function armFrameProbe(v, gen, url, onNoVideo) {
+    clearInterval(live.vcTimer);
+    live.vcTimer = 0;
+    var frames = 0,
+      rsSince = 0,
+      rvfc = null;
+    try {
+      if (typeof v.requestVideoFrameCallback === "function") rvfc = v.requestVideoFrameCallback.bind(v);
+    } catch (e) {}
+    if (rvfc) {
+      var _onFrame = function onFrame() {
+        frames++;
+        if (gen !== live.gen) return;
+        try {
+          rvfc(_onFrame);
+        } catch (e) {}
+      };
+      try {
+        rvfc(_onFrame);
+      } catch (e) {}
+    }
+    live.vcTimer = setInterval(function () {
+      if (gen !== live.gen) {
+        clearInterval(live.vcTimer);
+        live.vcTimer = 0;
+        return;
+      }
+      if (frames > 0 || v.videoWidth > 0) {
+        markCodec(url, "h264");
+        clearInterval(live.vcTimer);
+        live.vcTimer = 0;
+        return;
+      }
+      if (v.paused || v.currentTime < 0.5) {
+        rsSince = 0;
+        return;
+      }
+      if (!rsSince) rsSince = Date.now();
+      if (Date.now() - rsSince > 1800) {
+        clearInterval(live.vcTimer);
+        live.vcTimer = 0;
+        onNoVideo();
+      }
+    }, 600);
+  }
+  function showHevcUnsupported() {
+    clearInterval(live.vcTimer);
+    live.vcTimer = 0;
+    clearTimeout(live.watchdog);
+    try {
+      if (live.hls) {
+        live.hls.destroy();
+        live.hls = null;
+      }
+    } catch (e) {}
+    var v = live.video;
+    if (v) {
+      try {
+        v.pause();
+      } catch (e) {}
+    }
+    showOverlay(false);
+    var empty = $("#stageEmpty");
+    if (empty) {
+      empty.textContent = "Este canal esta em HEVC e o navegador desta TV nao exibe o video. Use o app NewCine (Android) para assistir.";
+      empty.classList.remove("hidden");
+    }
+    toast("Canal HEVC: sem imagem neste navegador. Use o app Android.", "err");
+  }
+  function attachNative(v, url, gen, onFail, onNoVideo) {
     clearTimeout(live.nativeTimer);
+    clearInterval(live.vcTimer);
+    live.vcTimer = 0;
     v.onerror = null;
     v.src = url;
     var fail = function fail() {
       if (gen !== live.gen) return;
       clearTimeout(live.nativeTimer);
+      clearInterval(live.vcTimer);
+      live.vcTimer = 0;
       v.onerror = null;
       try {
         v.removeAttribute("src");
@@ -4902,6 +4975,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     };
     v.onerror = fail;
     playSafe(v);
+    armFrameProbe(v, gen, url, function () {
+      if (gen !== live.gen) return;
+      clearTimeout(live.nativeTimer);
+      v.onerror = null;
+      try {
+        v.removeAttribute("src");
+        v.load();
+      } catch (e) {}
+      (onNoVideo || onFail)();
+    });
     live.nativeTimer = setTimeout(function () {
       if (gen === live.gen && v.readyState < 2 && v.currentTime < 0.5) fail();
     }, 5000);
@@ -4934,7 +5017,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         return;
       }
       if (live.nativeTried) {
-        nextSource();
+        if (live.noVideoSignal) showHevcUnsupported();else nextSource();
         return;
       }
       live.nativeTried = true;
@@ -4944,7 +5027,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (live.hls === hls) live.hls = null;
       if (launchNative(url)) return;
       attachNative(v, url, gen, function () {
-        return nextSource();
+        return showHevcUnsupported();
+      }, function () {
+        return showHevcUnsupported();
       });
     };
     hls.on(window.Hls.Events.MEDIA_ATTACHED, function () {
@@ -4957,26 +5042,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
       if (gen !== live.gen) return;
       playSafe(v);
-      clearInterval(live.vcTimer);
-      live.vcTimer = setInterval(function () {
-        if (gen !== live.gen) {
-          clearInterval(live.vcTimer);
-          live.vcTimer = 0;
-          return;
-        }
-        if (v.videoWidth > 0) {
-          markCodec(url, "h264");
-          clearInterval(live.vcTimer);
-          live.vcTimer = 0;
-          return;
-        }
-        if (v.paused) return;
-        if (v.readyState >= 3 && v.currentTime > 2) {
-          clearInterval(live.vcTimer);
-          live.vcTimer = 0;
-          toNative();
-        }
-      }, 700);
+      armFrameProbe(v, gen, url, function () {
+        if (gen !== live.gen) return;
+        live.noVideoSignal = true;
+        toNative();
+      });
     });
     hls.on(window.Hls.Events.ERROR, function (e, d) {
       if (gen !== live.gen || !d || !d.fatal) return;
@@ -4995,6 +5065,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var det = String(d.details || "");
         if (/fragParsing|bufferAppend|bufferIncompatible|manifestIncompatible|bufferCodec/i.test(det)) {
           markCodec(url, "hevc");
+          live.noVideoSignal = true;
           toNative();
           return;
         }
@@ -5038,6 +5109,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             clearTimeout(live.watchdog);
             live.ok = false;
             live.nativeTried = false;
+            live.noVideoSignal = false;
             destroyHls();
             url = live.sources[live.idx];
             if (url) {
@@ -5096,10 +5168,28 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             isHls = !isMpd && !isProgressive;
             hlsJs = !!(window.Hls && window.Hls.isSupported());
             if (isHls && hlsJs) {
-              attachHlsJs(v, url, gen);
+              if (preferNativeHls(v)) {
+                live.nativeTried = true;
+                attachNative(v, url, gen, function () {
+                  if (gen !== live.gen) return;
+                  attachHlsJs(v, url, gen);
+                }, function () {
+                  if (gen !== live.gen) return;
+                  live.noVideoSignal = true;
+                  attachHlsJs(v, url, gen);
+                });
+              } else {
+                attachHlsJs(v, url, gen);
+              }
             } else {
+              if (isHls) live.nativeTried = true;
               attachNative(v, url, gen, function () {
                 return nextSource();
+              }, function () {
+                if (isHls) {
+                  live.noVideoSignal = true;
+                  showHevcUnsupported();
+                } else nextSource();
               });
             }
             live.watchdog = setTimeout(function () {
@@ -5122,10 +5212,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 if (launchNative(url)) return;
                 attachNative(v, url, gen, function () {
                   return nextSource();
+                }, function () {
+                  return showHevcUnsupported();
                 });
                 return;
               }
-              nextSource();
+              if (live.noVideoSignal) showHevcUnsupported();else nextSource();
             }, 25000);
           case 10:
             return _context34.a(2);
