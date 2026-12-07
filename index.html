@@ -7069,6 +7069,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         if (mid) {
           var m = state.movies.items.find(function (x) {
             return x.id === mid;
+          }) || state.movies.all && state.movies.all.find(function (x) {
+            return x.id === mid;
           }) || state.featById.movie[mid];
           if (m) openDetail("movie", m);
         } else if (sid) {
