@@ -5015,6 +5015,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       selectOffline(c, true);
       return;
     }
+    loadNotifications();
     live.userMuted = false;
     if (live.video) {
       live.video.muted = false;
@@ -6109,6 +6110,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     $("#pvTitle").textContent = meta && meta.title || item.name || "—";
     $("#pvSub").textContent = meta && meta.sub || item.group || "";
     player.classList.remove("hidden");
+    loadNotifications();
     if (!wasOpen) addOverlayGuard();
     document.body.classList.add("player-open");
     document.documentElement.classList.add("player-open");
@@ -7376,6 +7378,18 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function notifElement() {
     return $("#notifModal");
   }
+  function notifHost() {
+    var el = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+    if (el && String(el.tagName || "").toUpperCase() === "VIDEO") return null;
+    return el || null;
+  }
+  function mountNotif(m) {
+    if (!m) return;
+    var host = notifHost();
+    if (host) {
+      if (!host.contains(m)) host.appendChild(m);
+    } else if (m.parentNode !== document.body) document.body.appendChild(m);
+  }
   function showNextNotif() {
     if (notifState.open) return;
     var n = notifState.queue.shift();
@@ -7388,6 +7402,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var ttl = $("#notifTitle");
     if (ttl) ttl.textContent = String(n.title || "Aviso");
     notifState.lastFocus = document.activeElement;
+    mountNotif(m);
     m.classList.remove("hidden");
     var b = $("#notifOk");
     if (b) setTimeout(function () {
@@ -7407,6 +7422,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (!m || !notifState.open) return;
     m.classList.add("hidden");
     notifState.open = false;
+    if (m.parentNode && m.parentNode !== document.body) document.body.appendChild(m);
     var lf = notifState.lastFocus;
     notifState.lastFocus = null;
     if (lf && lf.focus) {
@@ -7492,6 +7508,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         closeNotif();
       }
     });
+    var onFs = function onFs() {
+      if (notifState.open) mountNotif(notifElement());
+    };
+    document.addEventListener("fullscreenchange", onFs);
+    document.addEventListener("webkitfullscreenchange", onFs);
   }
   function startNotifications() {
     bindNotifUi();
@@ -7499,7 +7520,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     clearInterval(notifState.timer);
     notifState.timer = setInterval(function () {
       if (!document.hidden) loadNotifications();
-    }, 45000);
+    }, 30000);
     if (!notifState.visBound) {
       notifState.visBound = true;
       document.addEventListener("visibilitychange", function () {
