@@ -146,8 +146,17 @@
   .sentinel{height:46px;display:grid;place-items:center;color:var(--muted);font-size:13px}
   .empty-state{padding:64px 20px;text-align:center;color:var(--muted)}
   :focus{outline:none}
-  .tv-focus{outline:3px solid var(--gold)!important;outline-offset:2px;border-radius:10px;box-shadow:0 0 0 4px rgba(245,197,24,.16)}
-  .ch.tv-focus,.hstrip .card.tv-focus{outline-offset:-3px}
+  .tv-focus{outline:3px solid var(--gold)!important;outline-offset:2px;border-radius:10px;box-shadow:0 0 0 4px rgba(245,197,24,.18)}
+  a.tv-focus,button.tv-focus,[role="button"].tv-focus,summary.tv-focus{outline:3px solid var(--gold)!important;outline-offset:2px;box-shadow:0 0 0 4px rgba(245,197,24,.18)}
+  .nav a.tv-focus{color:#fff;background:rgba(245,197,24,.16);box-shadow:none;outline-offset:1px}
+  .icbtn.tv-focus,.pbtn.tv-focus{outline-offset:1px}
+  .card.tv-focus{outline-offset:-3px;border-color:rgba(245,197,24,.75);box-shadow:0 14px 34px rgba(0,0,0,.55),0 0 0 3px rgba(245,197,24,.22);transform:translateY(-3px) scale(1.03);z-index:3}
+  .hstrip .card.tv-focus{transform:translateY(-2px) scale(1.05);outline-offset:-3px}
+  .ch.tv-focus{outline-offset:-3px;background:rgba(245,197,24,.10);border-color:rgba(245,197,24,.45)}
+  .ep-btn.tv-focus,.season-tabs button.tv-focus{outline-offset:1px;background:#1a2033;border-color:rgba(245,197,24,.6)}
+  .cfgrow input:focus-visible,.cfgrow input.tv-focus{outline:2px solid var(--gold);outline-offset:2px;box-shadow:0 0 0 3px rgba(245,197,24,.2)}
+  .card,.ch,.ep-btn,.who-card{transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease,background .16s ease}
+  @media (prefers-reduced-motion: reduce){.card.tv-focus,.hstrip .card.tv-focus{transform:none}}
 
   /* ---------- catalog rows ---------- */
   .hrow{margin:24px 0 6px}
@@ -3357,6 +3366,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function hideFsPrompt() {
     var p = document.getElementById("fsPrompt");
     if (p) p.classList.remove("show");
+    var a = document.activeElement;
+    if (a && a !== document.body && a.closest && a.closest("#fsPrompt")) {
+      if (tvMode) scheduleScopeFocus(40);else {
+        try {
+          a.blur();
+        } catch (e) {}
+      }
+    }
   }
   function authScreenVisible() {
     return ["login", "entry", "nickSetup"].some(function (id) {
@@ -4247,6 +4264,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     render();
     renderAuthUI();
     syncWebFull();
+    scheduleScopeFocus(80);
   }
   function render() {
     var chooserMode = !state.route;
@@ -4297,8 +4315,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (state.route || !first.isConnected) return;
       var a = document.activeElement;
       if (a && a !== document.body && a.closest && a.closest(".who-card")) return;
-      focusEl(first);
-      first.classList.add("tv-focus");
+      if (!restoreFocus("chooser", ".who-card")) focusEl(first);
     });
     applyBranding();
   }
@@ -4463,8 +4480,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       io = null;
     }
     if ((tvMode || padEnabled()) && !textFieldFocused()) requestAnimationFrame(function () {
-      var el = $(".hstrip .card") || $("#catalogGrid .card") || $(".who-card");
-      if (el) focusEl(el);
+      var a = document.activeElement;
+      var outside = !a || a === document.body || a.closest && a.closest("#topbar");
+      if (outside) {
+        var first = $(".hstrip .card") || $("#catalogGrid .card");
+        if (first) {
+          focusEl(first);
+          return;
+        }
+      }
+      restoreFocus("route:" + catalogKind);
     });
   }
   var io = null,
@@ -4492,11 +4517,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _moreItems() {
     _moreItems = _asyncToGenerator(_regenerator().m(function _callee36() {
-      var sentinel, items, grid, base, start, end, add, label, label2, _t39;
+      var sentinel, wasMore, items, grid, base, start, end, add, label, label2, _t39;
       return _regenerator().w(function (_context36) {
         while (1) switch (_context36.p = _context36.n) {
           case 0:
             sentinel = $("#sentinel");
+            wasMore = !!(document.activeElement && document.activeElement.id === "moreMovies");
             if (!(catalogKind === "movies")) {
               _context36.n = 7;
               break;
@@ -4549,7 +4575,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               }).join("");
               if (add) grid.insertAdjacentHTML("beforeend", add);
               bindCards();
-              if (tvMode && catalogKind === "series" && grid.children[start]) focusEl(grid.children[start]);
+              if (tvMode && wasMore && grid.children[start]) focusEl(grid.children[start]);
               if (catalogKind === "movies") {
                 label = $("#countLabel");
                 if (label) label.textContent = grid.children.length + "+ itens";
@@ -4647,7 +4673,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       if (c) startChannel(c, true);
     }
-    if (tvMode && !textFieldFocused()) maybeAutoFocus(state.currentChannel ? "#chlist .ch.on" : "#chlist .ch");
+    if (tvMode && !textFieldFocused()) requestAnimationFrame(function () {
+      return restoreFocus("route:live", state.currentChannel ? "#chlist .ch.on" : "#chlist .ch");
+    });
     requestAnimationFrame(sizeLiveStage);
     setTimeout(sizeLiveStage, 120);
     setTimeout(sizeLiveStage, 500);
@@ -5810,7 +5838,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _loadEpisodes() {
     _loadEpisodes = _asyncToGenerator(_regenerator().m(function _callee40(show) {
-      var eps, raw, grouped, _iterator3, _step3, e, s, n, k, ver, cur, body, seasons, sKeys, first, html, drawSeason, _t41;
+      var eps, raw, grouped, _iterator4, _step4, e, s, n, k, ver, cur, body, seasons, sKeys, first, html, drawSeason, _t41;
       return _regenerator().w(function (_context40) {
         while (1) switch (_context40.p = _context40.n) {
           case 0:
@@ -5832,10 +5860,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               return e && (e.url || e.fontes && e.fontes.length);
             });
             grouped = new Map();
-            _iterator3 = _createForOfIteratorHelper(eps);
+            _iterator4 = _createForOfIteratorHelper(eps);
             try {
-              for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
-                e = _step3.value;
+              for (_iterator4.s(); !(_step4 = _iterator4.n()).done;) {
+                e = _step4.value;
                 s = e.s || 0, n = e.e || 0, k = s + "|" + n;
                 ver = String(e.versao || "").toLowerCase();
                 cur = grouped.get(k);
@@ -5859,9 +5887,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 }
               }
             } catch (err) {
-              _iterator3.e(err);
+              _iterator4.e(err);
             } finally {
-              _iterator3.f();
+              _iterator4.f();
             }
             eps = Array.from(grouped.values());
             eps.forEach(function (e) {
@@ -6075,6 +6103,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     detail.classList.add("hidden");
     detailBody.innerHTML = "";
     state.dstate = null;
+    scheduleScopeFocus(80);
   }
   function vodSources(item) {
     var urls = [item.url].concat((item.fontes || []).map(function (f) {
@@ -6895,7 +6924,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (!wasOpen) addOverlayGuard();
   }
   function closeMaratona() {
-    if (maratona && !maratona.classList.contains("hidden")) maratona.classList.add("hidden");
+    if (maratona && !maratona.classList.contains("hidden")) {
+      maratona.classList.add("hidden");
+      scheduleScopeFocus(80);
+    }
   }
   function renderCfgBody() {
     var box = $("#cfgBody");
@@ -7015,7 +7047,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function closeLiveCfg() {
     var m = $("#liveCfg");
-    if (m) m.classList.add("hidden");
+    if (m && !m.classList.contains("hidden")) {
+      m.classList.add("hidden");
+      scheduleScopeFocus(80);
+    }
   }
   function unlinkDevice(_x33) {
     return _unlinkDevice.apply(this, arguments);
@@ -7597,108 +7632,234 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (el.value && el.select) el.select();
     } catch (e) {}
   }
-  function scopeRoot() {
+  function rootContains(root, el) {
+    return !!(el && (root === document || root.contains(el)));
+  }
+  function scopeKey() {
+    if (notifState.open) return "notif";
+    if (player && !player.classList.contains("hidden")) return "player";
+    if (detail && !detail.classList.contains("hidden")) return "detail";
+    if (maratona && !maratona.classList.contains("hidden")) return "maratona";
+    var cfg = $("#liveCfg");
+    if (cfg && !cfg.classList.contains("hidden")) return "cfg";
+    if (live.expanded) return "live-expanded";
     var entry = $("#entry");
-    if (entry && !entry.classList.contains("hidden")) return entry;
+    if (entry && !entry.classList.contains("hidden")) return "entry";
     var login = $("#login");
-    if (login && !login.classList.contains("hidden")) return login;
-    if (live.expanded) return $("#stageCard") || document;
+    if (login && !login.classList.contains("hidden")) return "login";
+    return state.route ? "route:" + state.route : "chooser";
+  }
+  function scopeRoot() {
     if (player && !player.classList.contains("hidden")) return player;
     if (detail && !detail.classList.contains("hidden")) return detail;
     if (maratona && !maratona.classList.contains("hidden")) return maratona;
     var cfg = $("#liveCfg");
     if (cfg && !cfg.classList.contains("hidden")) return cfg;
+    if (live.expanded) return $("#stageCard") || document;
+    var entry = $("#entry");
+    if (entry && !entry.classList.contains("hidden")) return entry;
+    var login = $("#login");
+    if (login && !login.classList.contains("hidden")) return login;
     return document;
   }
   function navItems(root) {
-    var sel = 'a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])';
-    return $$(sel, root).filter(function (el) {
-      if (el.disabled) return false;
-      if (el.closest && el.closest("#screenPad")) return false;
-      if (el.getAttribute("tabindex") === "-1") return false;
-      if (el.getAttribute("aria-hidden") === "true") return false;
-      if (el.tagName === "INPUT" && el.type === "hidden") return false;
-      return isShown(el);
+    var sel = 'a[href],button,input,select,textarea,summary,[role="button"],[tabindex]:not([tabindex="-1"]),.card,.ch,.who-card,.ep-btn';
+    var seen = new Set(),
+      out = [];
+    $$(sel, root).forEach(function (el) {
+      if (seen.has(el)) return;
+      seen.add(el);
+      if (el.disabled) return;
+      if (el.closest && el.closest("#screenPad")) return;
+      if (el.getAttribute("tabindex") === "-1") return;
+      if (el.getAttribute("aria-hidden") === "true") return;
+      if (el.tagName === "INPUT" && el.type === "hidden") return;
+      if (el.tagName === "VIDEO" || el.tagName === "AUDIO") return;
+      if (!isShown(el)) return;
+      out.push(el);
     });
+    return out;
   }
-  function initialFocus() {
-    if (!state.route) return $(".who-card");
-    if (state.route === "live") return $("#chlist .ch.on") || $("#chlist .ch") || $("#catPrev");
-    return $(".hstrip .card") || $("#catalogGrid .card") || $("#topSearch");
+  function initialFocus(key) {
+    key = key || scopeKey();
+    if (key === "notif") return $("#notifOk");
+    if (key === "player") return $("#pvPlay") || $("#pvBack");
+    if (key === "detail") return $("#dResume") || $("#dPlay") || $("#detailClose");
+    if (key === "maratona") return $("#mList .m-play") || $("#mBody button") || $("#mClose");
+    if (key === "cfg") return $("#cfgBody button:not([disabled])") || $("#cfgClose");
+    if (key === "live-expanded") return $("#stageCard button") || $("#catPrev");
+    if (key === "entry") return $("#refCode") || $("#refGo") || $("#entry button");
+    if (key === "login") return $("#lgCode") || $("#lgEnter");
+    if (key === "chooser") return $(".who-card");
+    if (key === "route:live") return $("#chlist .ch.on") || $("#chlist .ch") || $("#catPrev");
+    if (key === "route:continue") return $("#continueGrid .card") || $("#cClear");
+    if (key === "route:movies" || key === "route:series") return $(".hstrip .card") || $("#catalogGrid .card") || $("#nav a.on") || $("#topSearch");
+    return $(".who-card") || $("#nav a.on");
   }
-  function moveFocus(dir) {
-    var root = scopeRoot();
-    var items = navItems(root);
-    if (!items.length) return false;
-    var cur = document.activeElement;
-    if (!cur || !items.includes(cur) || !isShown(cur)) {
-      if (root === document) {
-        var el = initialFocus();
-        if (el && isShown(el)) {
-          focusEl(el);
-          return true;
-        }
-      }
-      focusEl(items[0]);
-      return true;
-    }
-    var cr = cur.getBoundingClientRect();
-    var ccx = cr.left + cr.width / 2,
-      ccy = cr.top + cr.height / 2;
-    var best = null,
-      bestScore = Infinity;
-    var _iterator2 = _createForOfIteratorHelper(items),
+  var focusMem = {};
+  var FOCUS_ATTRS = ["data-cid", "data-ch", "data-movie", "data-serie", "data-nav", "data-cfgact", "data-route"];
+  function focusKeyOf(el) {
+    if (!el || el === document.body) return "";
+    if (el.id) return "#" + el.id;
+    var _iterator2 = _createForOfIteratorHelper(FOCUS_ATTRS),
       _step2;
     try {
       for (_iterator2.s(); !(_step2 = _iterator2.n()).done;) {
-        var _el = _step2.value;
-        if (_el === cur) continue;
-        var r = _el.getBoundingClientRect();
-        var x = r.left + r.width / 2,
-          y = r.top + r.height / 2;
-        var dx = x - ccx,
-          dy = y - ccy;
-        var primary = void 0,
-          secondary = void 0;
-        if (dir === "left") {
-          if (dx > -4) continue;
-          primary = -dx;
-          secondary = Math.abs(dy);
-        } else if (dir === "right") {
-          if (dx < 4) continue;
-          primary = dx;
-          secondary = Math.abs(dy);
-        } else if (dir === "up") {
-          if (dy > -4) continue;
-          primary = -dy;
-          secondary = Math.abs(dx);
-        } else {
-          if (dy < 4) continue;
-          primary = dy;
-          secondary = Math.abs(dx);
-        }
-        var score = primary + secondary * 3;
-        if (score < bestScore) {
-          bestScore = score;
-          best = _el;
-        }
+        var a = _step2.value;
+        var v = el.getAttribute && el.getAttribute(a);
+        if (v) return a + "=" + v;
       }
     } catch (err) {
       _iterator2.e(err);
     } finally {
       _iterator2.f();
     }
-    if (best) {
-      focusEl(best);
+    if (el.classList && el.classList.contains("ep-btn")) return "ep=" + (el.getAttribute("data-s") || "") + ":" + (el.getAttribute("data-e") || "");
+    return "";
+  }
+  function focusSelector(key) {
+    if (!key) return "";
+    if (key[0] === "#") return key;
+    if (key.indexOf("ep=") === 0) {
+      var p = key.slice(3).split(":");
+      return '.ep-btn[data-s="' + p[0] + '"][data-e="' + p[1] + '"]';
+    }
+    var i = key.indexOf("=");
+    if (i < 0) return "";
+    return "[" + key.slice(0, i) + '="' + key.slice(i + 1).replace(/"/g, '\\"') + '"]';
+  }
+  function rememberFocus(el) {
+    if (!el || el === document.body || insidePad(el)) return;
+    if (el.closest && el.closest("#fsPrompt")) return;
+    focusMem[scopeKey()] = {
+      el: el,
+      key: focusKeyOf(el)
+    };
+  }
+  function restoreFocus(key, fallback) {
+    key = key || scopeKey();
+    var root = scopeRoot();
+    var mem = focusMem[key];
+    var el = null;
+    if (mem) {
+      if (mem.el && mem.el.isConnected && rootContains(root, mem.el) && isShown(mem.el)) el = mem.el;
+      if (!el && mem.key) {
+        var s = focusSelector(mem.key);
+        var c = s ? $(s, root) : null;
+        if (c && isShown(c)) el = c;
+      }
+    }
+    if (!el && fallback) {
+      var f = $(fallback, root);
+      if (f && isShown(f)) el = f;
+    }
+    if (!el) el = initialFocus(key);
+    if (el && isShown(el)) {
+      focusEl(el);
       return true;
     }
     return false;
   }
+  function scheduleScopeFocus(delay) {
+    if (!tvMode) return;
+    setTimeout(function () {
+      if (tvMode) restoreFocus(scopeKey());
+    }, delay == null ? 60 : delay);
+  }
+  function focusFirstNonField(key) {
+    var items = navItems(scopeRoot()).filter(function (el) {
+      return !/INPUT|TEXTAREA|SELECT/.test(el.tagName) && el.isContentEditable !== true;
+    });
+    if (items.length) {
+      focusEl(items[0]);
+      return true;
+    }
+    if (key) focusMem[key] = null;
+    return false;
+  }
+  function overlapLen(a1, a2, b1, b2) {
+    return Math.max(0, Math.min(a2, b2) - Math.max(a1, b1));
+  }
+  function moveFocus(dir) {
+    var root = scopeRoot();
+    var items = navItems(root);
+    if (!items.length) return false;
+    var cur = document.activeElement;
+    if (!cur || cur === document.body || !rootContains(root, cur) || !isShown(cur) || !items.includes(cur)) {
+      if (!restoreFocus(scopeKey())) return false;
+      cur = document.activeElement;
+      if (!cur || !items.includes(cur) || !isShown(cur)) return true;
+    }
+    var cr = cur.getBoundingClientRect();
+    var ccx = cr.left + cr.width / 2,
+      ccy = cr.top + cr.height / 2;
+    var cand = [];
+    var _iterator3 = _createForOfIteratorHelper(items),
+      _step3;
+    try {
+      for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
+        var el = _step3.value;
+        if (el === cur || el.contains(cur) || cur.contains(el)) continue;
+        var r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) continue;
+        var dx = r.left + r.width / 2 - ccx;
+        var dy = r.top + r.height / 2 - ccy;
+        var primary = void 0,
+          secondary = void 0,
+          ov = void 0;
+        if (dir === "left") {
+          if (dx > -6) continue;
+          primary = -dx;
+          secondary = Math.abs(dy);
+          ov = overlapLen(cr.top, cr.bottom, r.top, r.bottom);
+        } else if (dir === "right") {
+          if (dx < 6) continue;
+          primary = dx;
+          secondary = Math.abs(dy);
+          ov = overlapLen(cr.top, cr.bottom, r.top, r.bottom);
+        } else if (dir === "up") {
+          if (dy > -6) continue;
+          primary = -dy;
+          secondary = Math.abs(dx);
+          ov = overlapLen(cr.left, cr.right, r.left, r.right);
+        } else {
+          if (dy < 6) continue;
+          primary = dy;
+          secondary = Math.abs(dx);
+          ov = overlapLen(cr.left, cr.right, r.left, r.right);
+        }
+        cand.push({
+          el: el,
+          primary: primary,
+          secondary: secondary,
+          ov: ov
+        });
+      }
+    } catch (err) {
+      _iterator3.e(err);
+    } finally {
+      _iterator3.f();
+    }
+    if (!cand.length) return false;
+    var aligned = cand.filter(function (c) {
+      return c.ov > 2;
+    });
+    var pool = aligned.length ? aligned : cand;
+    pool.sort(function (a, b) {
+      return a.primary - b.primary || a.secondary - b.secondary;
+    });
+    focusEl(pool[0].el);
+    return true;
+  }
   function maybeAutoFocus(sel) {
     if (!tvMode) return;
     requestAnimationFrame(function () {
-      var el = $(sel);
-      if (el && isShown(el)) focusEl(el);
+      if (sel) {
+        var el = $(sel);
+        if (el && isShown(el)) focusEl(el);
+        return;
+      }
+      restoreFocus(scopeKey());
     });
   }
   function padEnabled() {
@@ -7711,16 +7872,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var a = document.activeElement;
     if (a && a !== document.body && !insidePad(a) && isShown(a)) return a;
     if (padLast && padLast.isConnected && isShown(padLast)) return padLast;
-    var el = initialFocus();
-    if (el && isShown(el)) return el;
-    var items = navItems(scopeRoot());
-    return items[0] || null;
+    return initialFocus(scopeKey());
   }
   function padMove(dir) {
     if (!padEnabled()) return;
-    var t = padTarget();
-    if (!t) return;
-    if (document.activeElement !== t) focusEl(t);
+    if (!restoreFocus(scopeKey())) return;
     moveFocus(dir);
     var a = document.activeElement;
     if (a && !insidePad(a) && isShown(a)) {
@@ -7737,16 +7893,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function padOk() {
     if (!padEnabled()) return;
-    if (insidePad(document.activeElement)) {
-      var t = padTarget();
-      if (t) focusEl(t);
-    }
     var a = document.activeElement;
-    if (!a || a === document.body || insidePad(a)) {
-      moveFocus("down");
+    if (!a || a === document.body || insidePad(a) || !isShown(a)) {
+      if (!restoreFocus(scopeKey())) moveFocus("down");
       return;
     }
-    if (isShown(a) && typeof a.click === "function") a.click();
+    if (typeof a.click === "function") a.click();
   }
   function refreshPad() {
     var pad = $("#screenPad");
@@ -7785,38 +7937,32 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     if (player && !player.classList.contains("hidden")) {
       requestClosePlayer();
-      if (tvMode) setTimeout(function () {
-        return maybeAutoFocus("#dPlay");
-      }, 60);
+      scheduleScopeFocus(80);
       return;
     }
     if (detail && !detail.classList.contains("hidden")) {
       requestCloseDetail();
-      afterBackFocus();
+      scheduleScopeFocus(80);
       return;
     }
     if (maratona && !maratona.classList.contains("hidden")) {
       requestCloseMaratona();
-      afterBackFocus();
+      scheduleScopeFocus(80);
       return;
     }
     var cfg = $("#liveCfg");
     if (cfg && !cfg.classList.contains("hidden")) {
       closeLiveCfg();
-      afterBackFocus();
+      scheduleScopeFocus(80);
       return;
     }
     if (state.route) {
       location.hash = "#/";
-      maybeAutoFocus(".who-card");
+      scheduleScopeFocus(120);
     }
   }
   function afterBackFocus() {
-    if (!tvMode) return;
-    var sel = state.route === "live" ? "#chlist .ch.on" : state.route ? "#catalogGrid .card" : ".who-card";
-    setTimeout(function () {
-      return maybeAutoFocus(sel);
-    }, 80);
+    scheduleScopeFocus(80);
   }
   function setTvMode() {
     tvMode = true;
@@ -7825,71 +7971,62 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     } catch (e) {}
   }
   function wireDPad() {
-    var markTv = function markTv() {
-      setTvMode();
-      var a = document.activeElement;
-      if (a && a.classList && a !== document.body) a.classList.add("tv-focus");
-    };
     try {
-      if (isTvDevice(state.device) || /[?&]tv=1/.test(location.search) || /(?:SmartTV|SMART-TV|Web0S|webOS|Tizen|BRAVIA|Android TV|GoogleTV|Google TV|AFT[A-Z0-9]|HbbTV|NetCast|Roku|SAPHI|Philips)/i.test(navigator.userAgent || "")) {
+      if (isTvDevice(state.device) || /[?&]tv=1/.test(location.search) || /(?:SmartTV|SMART-TV|Web0S|webOS|Tizen|BADA|BRAVIA|Android TV|GoogleTV|Google TV|AFT[A-Z0-9]|HbbTV|NetCast|Roku|SAPHI|Philips|Opera TV|Viera)/i.test(navigator.userAgent || "")) {
         setTvMode();
       }
     } catch (e) {}
     document.addEventListener("focusin", function (e) {
       var el = e.target;
-      if (el && el.classList && (tvMode || padEnabled()) && !insidePad(el)) el.classList.add("tv-focus");
-      if (el && el !== document.body && !insidePad(el)) padLast = el;
-    });
+      if (!el || el === document.body) return;
+      if (!insidePad(el) && el.classList) el.classList.add("tv-focus");
+      rememberFocus(el);
+    }, true);
     document.addEventListener("focusout", function (e) {
       if (e.target && e.target.classList) e.target.classList.remove("tv-focus");
-    });
-    document.addEventListener("mouseover", function (e) {
-      if (!tvMode) return;
-      var el = e.target;
-      if (el && el.closest) el = el.closest('a[href],button,[tabindex]:not([tabindex="-1"]),.card,.ch,.ep-btn');
-      if (el && isShown(el)) focusEl(el);
-    });
+    }, true);
     document.addEventListener("keydown", function (e) {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (notifState.open) return;
       if (live.expanded && live.showUI) live.showUI();
       var tag = e.target && e.target.tagName || "";
-      var isInput = /INPUT|TEXTAREA|SELECT/.test(tag);
+      var key = typeof e.key === "string" ? e.key : "";
       var code = e.keyCode || e.which || 0;
-      var back = e.key === "Backspace" || e.key === "BrowserBack" || e.key === "GoBack" || e.key === "Back" || code === 8 || code === 461 || code === 10009 || code === 4;
+      var keyId = e.keyIdentifier || "";
+      var editable = tag === "TEXTAREA" || e.target && e.target.isContentEditable === true || tag === "INPUT" && !/^(checkbox|radio|range|button|submit|reset)$/i.test(e.target && e.target.type || "text");
+      var isField = /INPUT|TEXTAREA|SELECT/.test(tag) || editable;
+      var back = key === "Backspace" || key === "BrowserBack" || key === "GoBack" || key === "Back" || key === "Escape" || key === "XF86Back" || code === 8 || code === 461 || code === 10009 || code === 4;
       if (back) {
-        if (isInput) {
-          if (code === 8 || e.key === "Backspace") return;
+        if (editable) {
+          if (code === 8 || key === "Backspace") return;
           e.preventDefault();
-          markTv();
+          e.stopImmediatePropagation();
+          setTvMode();
           try {
             e.target.blur();
           } catch (err) {}
-          if (tvMode) setTimeout(function () {
-            return maybeAutoFocus(state.route === "live" ? "#chlist .ch.on" : "#catalogGrid .card");
-          }, 60);
+          focusFirstNonField(scopeKey());
           return;
         }
         e.preventDefault();
-        markTv();
+        e.stopImmediatePropagation();
+        setTvMode();
         goBackTV();
         return;
       }
       if (player && !player.classList.contains("hidden")) return;
-      var keyId = e.keyIdentifier || "";
-      var ok = e.key === "Enter" || e.key === "Select" || e.key === "Accept" || e.key === "OK" || keyId === "Enter" || code === 13 || code === 23 || code === 66;
+      var ok = key === "Enter" || key === "Select" || key === "Accept" || key === "OK" || keyId === "Enter" || code === 13 || code === 23 || code === 66;
       if (ok) {
-        markTv();
-        if (isInput) {
+        setTvMode();
+        if (isField) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        var a = document.activeElement;
+        if (!a || a === document.body || insidePad(a) || !isShown(a)) {
+          if (!restoreFocus(scopeKey())) moveFocus("down");
           return;
         }
-        var a = document.activeElement;
-        if (a && a !== document.body && isShown(a)) {
-          e.preventDefault();
-          a.click();
-        } else {
-          e.preventDefault();
-          moveFocus("down");
-        }
+        if (typeof a.click === "function") a.click();
         return;
       }
       var dirs = {
@@ -7920,16 +8057,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         ArrowUp: "up",
         ArrowDown: "down",
         ArrowLeft: "left",
-        ArrowRight: "right"
+        ArrowRight: "right",
+        Up: "up",
+        Down: "down",
+        Left: "left",
+        Right: "right"
       };
-      var d = dirs[e.key] || dirs[keyId] || keyDirs[code] || codeDirs[e.code];
-      if (!d && typeof e.key === "string") {
-        var k = e.key.toLowerCase().replace(/^arrow/, "");
+      var d = dirs[key] || dirs[keyId] || keyDirs[code] || codeDirs[e.code];
+      if (!d && key) {
+        var k = key.toLowerCase().replace(/^arrow/, "");
         if (k === "left" || k === "right" || k === "up" || k === "down") d = k;
       }
       if (!d) return;
-      markTv();
-      if (isInput) return;
+      setTvMode();
+      if (editable && (d === "left" || d === "right")) return;
       e.preventDefault();
       moveFocus(d);
     });
@@ -7989,14 +8130,22 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (notifState.open) {
         if (e.key === "Escape" || e.key === "Enter" || e.key === "Select" || e.key === "Accept" || e.key === "OK") {
           e.preventDefault();
+          e.stopImmediatePropagation();
           closeNotif();
         }
         return;
       }
       if (e.key === "Escape") {
+        var handled = true;
         if (live.expanded) exitLiveExpand();else if (!player.classList.contains("hidden")) requestClosePlayer();else if (!detail.classList.contains("hidden")) requestCloseDetail();else if (!maratona.classList.contains("hidden")) requestCloseMaratona();else {
           var cfg = $("#liveCfg");
-          if (cfg && !cfg.classList.contains("hidden")) closeLiveCfg();
+          if (cfg && !cfg.classList.contains("hidden")) closeLiveCfg();else handled = false;
+        }
+        if (handled) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          scheduleScopeFocus(80);
+          return;
         }
       }
       var tag = e.target && e.target.tagName || "";
