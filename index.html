@@ -5348,7 +5348,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
       if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
         var det = String(d.details || "");
-        if (/fragParsing|bufferAppend|bufferIncompatible|manifestIncompatible|bufferCodec/i.test(det)) {
+        var ED = window.Hls.ErrorDetails || {};
+        var codecErr = /fragParsing|bufferAppend|bufferAddCodec|bufferRemoveCodec|bufferIncompatible|manifestIncompatible|bufferCodec/i.test(det) || det === ED.BUFFER_ADD_CODEC_ERROR || det === ED.BUFFER_INCOMPATIBLE_CODECS_ERROR || det === ED.BUFFER_CODEC_ERROR;
+        if (codecErr) {
           markCodec(url, "hevc");
           live.noVideoSignal = true;
           toNative();
