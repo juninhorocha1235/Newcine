@@ -6419,7 +6419,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (gen !== vod.gen) return;
       var v = pvVideo;
       if (v.readyState >= 2) return;
-      if (v.networkState === 2 && Date.now() - vod.waitStart < 60000) {
+      if (v.networkState === 2 && Date.now() - vod.waitStart < 45000) {
         if (!vod.slow) {
           vod.slow = true;
           showLoad(true, "Conexão lenta, ainda carregando…");
