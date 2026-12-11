@@ -1200,7 +1200,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     startAt: 0,
     lastSave: 0,
     triedResolve: false,
-    triedScheme: false
+    triedScheme: false,
+    waitStart: 0,
+    slow: false
   };
   var httpsCache = new Map();
   var tvMode = false;
@@ -3185,13 +3187,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 3:
             _context22.p = 3;
             _context22.n = 4;
-            return fetch(resolveEndpoint() + "?url=" + encodeURIComponent(url), {
+            return Promise.race([fetch(resolveEndpoint() + "?url=" + encodeURIComponent(url), {
               cache: "no-store"
-            });
+            }), new Promise(function (_, rej) {
+              return setTimeout(function () {
+                return rej(new Error("timeout"));
+              }, 8000);
+            })]);
           case 4:
             r = _context22.v;
             _context22.n = 5;
-            return r.json();
+            return Promise.race([r.json(), new Promise(function (_, rej) {
+              return setTimeout(function () {
+                return rej(new Error("timeout"));
+              }, 8000);
+            })]);
           case 5:
             j = _context22.v;
             out = j && typeof j.url === "string" ? j.url : "";
@@ -6391,17 +6401,34 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 1:
             n = vod.sources.length;
             showLoad(true, retryUrl ? "Buscando fonte segura…" : vod.idx > 0 ? "Tentando outra fonte (" + (vod.idx + 1) + "/" + n + ")…" : "Carregando…");
-            startVodMedia(url, gen);
             httpOnHttps = blocksHttp() && /^http:\/\//i.test(url) && !retryUrl;
-            vod.watchdog = setTimeout(function () {
-              if (gen === vod.gen && v.readyState < 2) vodFail(gen);
-            }, httpOnHttps ? 2500 : 15000);
+            vod.waitStart = Date.now();
+            vod.slow = false;
+            startVodMedia(url, gen);
+            armVodWatchdog(gen, httpOnHttps ? 2500 : 20000);
           case 2:
             return _context46.a(2);
         }
       }, _callee44);
     }));
     return _tryVodSource.apply(this, arguments);
+  }
+  function armVodWatchdog(gen, wait) {
+    clearTimeout(vod.watchdog);
+    vod.watchdog = setTimeout(function () {
+      if (gen !== vod.gen) return;
+      var v = pvVideo;
+      if (v.readyState >= 2) return;
+      if (v.networkState === 2 && Date.now() - vod.waitStart < 60000) {
+        if (!vod.slow) {
+          vod.slow = true;
+          showLoad(true, "Conexão lenta, ainda carregando…");
+        }
+        armVodWatchdog(gen, 8000);
+        return;
+      }
+      vodFail(gen);
+    }, wait);
   }
   function startVodMedia(url, gen) {
     var v = pvVideo;
@@ -6469,10 +6496,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var secure = raw.replace(/^http:\/\//i, "https://").replace(/:80(?=\/)/, "");
         if (secure !== raw) {
           showLoad(true, "Tentando versão segura…");
+          vod.waitStart = Date.now();
+          vod.slow = false;
           startVodMedia(secure, gen);
-          vod.watchdog = setTimeout(function () {
-            if (gen === vod.gen && pvVideo.readyState < 2) vodFail(gen);
-          }, 12000);
+          armVodWatchdog(gen, 12000);
           return;
         }
       }
@@ -6898,14 +6925,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     pvVideo.addEventListener("volumechange", syncPVMute);
     pvVideo.addEventListener("playing", function () {
       clearTimeout(vod.watchdog);
+      vod.slow = false;
       showLoad(false);
     });
     pvVideo.addEventListener("canplay", function () {
       clearTimeout(vod.watchdog);
+      vod.slow = false;
       showLoad(false);
     });
     pvVideo.addEventListener("waiting", function () {
-      if (pvVideo.readyState < 3 && pvVideo.currentTime < 1) showLoad(true);
+      if (pvVideo.readyState >= 3) return;
+      showLoad(true, vod.slow ? "Conexão lenta, ainda carregando…" : "Carregando…");
+      if (pvVideo.currentTime < 2 && vod.sources.length) {
+        if (!vod.waitStart) vod.waitStart = Date.now();
+        armVodWatchdog(vod.gen, 12000);
+      }
     });
     pvVideo.addEventListener("click", function () {
       showPUI(true);
