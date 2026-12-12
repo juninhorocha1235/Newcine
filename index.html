@@ -1028,6 +1028,7 @@
   if(!Array.from){Array.from=function(o,f){var r=[],n=o&&o.length;if(typeof n==='number'){for(var i=0;i<n;i++)r.push(f?f(o[i],i):o[i]);}else{for(var k in o)r.push(f?f(o[k],k):o[k]);}return r;};}
   if(!Array.prototype.includes){Array.prototype.includes=function(v){for(var i=0;i<this.length;i++)if(this[i]===v||(v!==v&&this[i]!==this[i]))return true;return false;};}
   if(!String.prototype.includes){String.prototype.includes=function(s,p){return this.indexOf(s,p||0)!==-1;};}
+  if(!String.prototype.normalize){String.prototype.normalize=function(){return String(this);};}
   if(!String.prototype.padStart){String.prototype.padStart=function(n,p){n=n>>0;p=String(typeof p!=='undefined'?p:' ');if(this.length>=n)return String(this);if(p.length===0)p=' ';var s='';while(s.length<n-this.length)s+=p;return s.slice(0,n-this.length)+String(this);};}
   if(!Element.prototype.closest){Element.prototype.closest=function(s){var e=this;while(e&&e.nodeType===1){if((e.matches||e.msMatchesSelector||e.webkitMatchesSelector).call(e,s))return e;e=e.parentElement;}return null;};}
   if(!Promise.prototype.finally){Promise.prototype.finally=function(cb){var P=this.constructor||Promise;return this.then(function(v){return P.resolve(cb()).then(function(){return v;});},function(e){return P.resolve(cb()).then(function(){throw e;});});};}
@@ -1122,7 +1123,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       loading: false,
       all: null,
       allLoading: false,
-      allError: false
+      allError: false,
+      keys: null,
+      searchQ: "",
+      searchItems: [],
+      searchLoading: false,
+      searchTried: false
     },
     featured: null,
     featById: {
@@ -3826,7 +3832,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _loadMovies() {
     _loadMovies = _asyncToGenerator(_regenerator().m(function _callee28(reset) {
-      var q, raw, entries, got, page;
+      var prev, q, raw, entries, got, page;
       return _regenerator().w(function (_context29) {
         while (1) switch (_context29.p = _context29.n) {
           case 0:
@@ -3836,15 +3842,23 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }
             return _context29.a(2);
           case 1:
-            if (reset) state.movies = {
-              items: [],
-              cursor: "",
-              done: false,
-              loading: false,
-              all: null,
-              allLoading: false,
-              allError: false
-            };
+            if (reset) {
+              prev = state.movies || {};
+              state.movies = {
+                items: [],
+                cursor: "",
+                done: false,
+                loading: false,
+                all: null,
+                allLoading: false,
+                allError: false,
+                keys: prev.keys || null,
+                searchQ: prev.searchQ || "",
+                searchItems: prev.searchItems || [],
+                searchLoading: !!prev.searchLoading,
+                searchTried: !!prev.searchTried
+              };
+            }
             if (!state.movies.done) {
               _context29.n = 2;
               break;
@@ -4027,9 +4041,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               _context32.n = 2;
               break;
             }
-            state.movies.all = state.movies.items.slice();
-            state.movies.allAt = Date.now();
             state.movies.allLoading = false;
+            movieKeyIndex().catch(function () {});
             return _context32.a(2);
           case 2:
             painted = false;
@@ -4096,30 +4109,219 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _loadAllMovies.apply(this, arguments);
   }
   function prefetchAllMovies() {
+    if (isLegacyUi()) {
+      movieKeyIndex().catch(function () {});
+      return;
+    }
     if (state.movies.all || state.movies.allLoading) return;
-    if (isLegacyUi()) return;
     loadAllMovies().catch(function () {});
+  }
+  var movieKeyPromise = null;
+  function movieKeyIndex() {
+    if (state.movies.keys && state.movies.keys.length) return Promise.resolve(state.movies.keys);
+    if (movieKeyPromise) return movieKeyPromise;
+    movieKeyPromise = getJSONRetry("/movies.json?shallow=true", {
+      tries: 3,
+      timeout: 60000
+    }).then(function (d) {
+      state.movies.keys = Object.keys(d || {});
+      return state.movies.keys;
+    }).catch(function (e) {
+      movieKeyPromise = null;
+      return state.movies.keys || [];
+    });
+    return movieKeyPromise;
+  }
+  function queryTokens(q) {
+    var stop = {
+      a: 1,
+      o: 1,
+      as: 1,
+      os: 1,
+      de: 1,
+      da: 1,
+      do: 1,
+      das: 1,
+      dos: 1,
+      e: 1,
+      um: 1,
+      uma: 1
+    };
+    return norm(q).split(" ").filter(function (t) {
+      return t.length >= 2 && !stop[t];
+    });
+  }
+  function movieKeySlug(id) {
+    return norm(String(id || "").replace(/^mv_[^_]+_\d+_/, "").replace(/-/g, " "));
+  }
+  function searchMoviesRemote(_x21) {
+    return _searchMoviesRemote.apply(this, arguments);
+  }
+  function _searchMoviesRemote() {
+    _searchMoviesRemote = _asyncToGenerator(_regenerator().m(function _callee33(q) {
+      var nq, tokens, keys, hits, _loop2, i, items, _i2, chunk, rows, _t34;
+      return _regenerator().w(function (_context35) {
+        while (1) switch (_context35.p = _context35.n) {
+          case 0:
+            nq = norm(q);
+            tokens = queryTokens(nq);
+            if (!(!nq || tokens.length < 1)) {
+              _context35.n = 1;
+              break;
+            }
+            return _context35.a(2);
+          case 1:
+            if (!(state.movies.searchQ === nq && (state.movies.searchLoading || state.movies.searchTried))) {
+              _context35.n = 2;
+              break;
+            }
+            return _context35.a(2);
+          case 2:
+            state.movies.searchQ = nq;
+            state.movies.searchLoading = true;
+            state.movies.searchTried = false;
+            state.movies.searchItems = [];
+            if (state.route === "movies") renderCatalog("movies");
+            _context35.p = 3;
+            _context35.n = 4;
+            return movieKeyIndex();
+          case 4:
+            keys = _context35.v;
+            if (!keys.length) keys = (state.movies.items || []).map(function (m) {
+              return m.id;
+            }).filter(Boolean);
+            hits = [];
+            _loop2 = _regenerator().m(function _loop2() {
+              var id, slug;
+              return _regenerator().w(function (_context34) {
+                while (1) switch (_context34.n) {
+                  case 0:
+                    id = keys[i];
+                    slug = movieKeySlug(id) + " " + norm(String(id || "").replace(/_/g, " "));
+                    if (tokens.every(function (t) {
+                      return slug.includes(t);
+                    })) hits.push(id);
+                  case 1:
+                    return _context34.a(2);
+                }
+              }, _loop2);
+            });
+            i = 0;
+          case 5:
+            if (!(i < keys.length && hits.length < 80)) {
+              _context35.n = 7;
+              break;
+            }
+            return _context35.d(_regeneratorValues(_loop2()), 6);
+          case 6:
+            i++;
+            _context35.n = 5;
+            break;
+          case 7:
+            items = [];
+            _i2 = 0;
+          case 8:
+            if (!(_i2 < hits.length)) {
+              _context35.n = 12;
+              break;
+            }
+            if (!(state.movies.searchQ !== nq)) {
+              _context35.n = 9;
+              break;
+            }
+            return _context35.a(2);
+          case 9:
+            chunk = hits.slice(_i2, _i2 + 6);
+            _context35.n = 10;
+            return Promise.all(chunk.map(function () {
+              var _ref11 = _asyncToGenerator(_regenerator().m(function _callee32(id) {
+                var m, _t33;
+                return _regenerator().w(function (_context33) {
+                  while (1) switch (_context33.p = _context33.n) {
+                    case 0:
+                      _context33.p = 0;
+                      _context33.n = 1;
+                      return getJSON("/movies/" + encodeURIComponent(id) + ".json");
+                    case 1:
+                      m = _context33.v;
+                      if (!(!m || !m.name)) {
+                        _context33.n = 2;
+                        break;
+                      }
+                      return _context33.a(2, null);
+                    case 2:
+                      m.id = id;
+                      m._n = norm(m.name + " " + (m.group || ""));
+                      return _context33.a(2, m);
+                    case 3:
+                      _context33.p = 3;
+                      _t33 = _context33.v;
+                      return _context33.a(2, null);
+                  }
+                }, _callee32, null, [[0, 3]]);
+              }));
+              return function (_x41) {
+                return _ref11.apply(this, arguments);
+              };
+            }()));
+          case 10:
+            rows = _context35.v;
+            rows.forEach(function (m) {
+              if (m) items.push(m);
+            });
+          case 11:
+            _i2 += 6;
+            _context35.n = 8;
+            break;
+          case 12:
+            if (!(state.movies.searchQ !== nq)) {
+              _context35.n = 13;
+              break;
+            }
+            return _context35.a(2);
+          case 13:
+            state.movies.searchItems = items;
+            state.movies.searchTried = true;
+            _context35.n = 15;
+            break;
+          case 14:
+            _context35.p = 14;
+            _t34 = _context35.v;
+            state.movies.searchTried = false;
+          case 15:
+            _context35.p = 15;
+            if (state.movies.searchQ === nq) {
+              state.movies.searchLoading = false;
+              if (state.route === "movies") renderCatalog("movies");
+            }
+            return _context35.f(15);
+          case 16:
+            return _context35.a(2);
+        }
+      }, _callee33, null, [[3, 14, 15, 16]]);
+    }));
+    return _searchMoviesRemote.apply(this, arguments);
   }
   function loadFeatured() {
     return _loadFeatured.apply(this, arguments);
   }
   function _loadFeatured() {
-    _loadFeatured = _asyncToGenerator(_regenerator().m(function _callee32() {
-      var raw, _t33;
-      return _regenerator().w(function (_context33) {
-        while (1) switch (_context33.p = _context33.n) {
+    _loadFeatured = _asyncToGenerator(_regenerator().m(function _callee34() {
+      var raw, _t35;
+      return _regenerator().w(function (_context36) {
+        while (1) switch (_context36.p = _context36.n) {
           case 0:
             raw = null;
-            _context33.p = 1;
-            _context33.n = 2;
+            _context36.p = 1;
+            _context36.n = 2;
             return getJSON("/featured.json");
           case 2:
-            raw = _context33.v;
-            _context33.n = 4;
+            raw = _context36.v;
+            _context36.n = 4;
             break;
           case 3:
-            _context33.p = 3;
-            _t33 = _context33.v;
+            _context36.p = 3;
+            _t35 = _context36.v;
             raw = null;
           case 4:
             state.featured = raw || null;
@@ -4128,10 +4330,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               series: {}
             };
             if (raw) {
-              _context33.n = 5;
+              _context36.n = 5;
               break;
             }
-            return _context33.a(2);
+            return _context36.a(2);
           case 5:
             ["movies", "series"].forEach(function (k) {
               var type = k === "movies" ? "movie" : "series";
@@ -4144,9 +4346,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               });
             });
           case 6:
-            return _context33.a(2);
+            return _context36.a(2);
         }
-      }, _callee32, null, [[1, 3]]);
+      }, _callee34, null, [[1, 3]]);
     }));
     return _loadFeatured.apply(this, arguments);
   }
@@ -4154,36 +4356,36 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _ensureEpg.apply(this, arguments);
   }
   function _ensureEpg() {
-    _ensureEpg = _asyncToGenerator(_regenerator().m(function _callee33() {
-      var _t34, _t35, _t36;
-      return _regenerator().w(function (_context34) {
-        while (1) switch (_context34.p = _context34.n) {
+    _ensureEpg = _asyncToGenerator(_regenerator().m(function _callee35() {
+      var _t36, _t37, _t38;
+      return _regenerator().w(function (_context37) {
+        while (1) switch (_context37.p = _context37.n) {
           case 0:
             if (!(state.epg || state.epgLoading)) {
-              _context34.n = 1;
+              _context37.n = 1;
               break;
             }
-            return _context34.a(2);
+            return _context37.a(2);
           case 1:
             state.epgLoading = true;
-            _context34.p = 2;
-            _t34 = state;
-            _context34.n = 3;
+            _context37.p = 2;
+            _t36 = state;
+            _context37.n = 3;
             return getJSON("/epg.json");
           case 3:
-            _t35 = _context34.v;
-            if (_t35) {
-              _context34.n = 4;
+            _t37 = _context37.v;
+            if (_t37) {
+              _context37.n = 4;
               break;
             }
-            _t35 = {};
+            _t37 = {};
           case 4:
-            _t34.epg = _t35;
-            _context34.n = 6;
+            _t36.epg = _t37;
+            _context37.n = 6;
             break;
           case 5:
-            _context34.p = 5;
-            _t36 = _context34.v;
+            _context37.p = 5;
+            _t38 = _context37.v;
             state.epg = {};
           case 6:
             state.epgLoading = false;
@@ -4192,9 +4394,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               renderEpgCard(state.currentChannel);
             }
           case 7:
-            return _context34.a(2);
+            return _context37.a(2);
         }
-      }, _callee33, null, [[2, 5]]);
+      }, _callee35, null, [[2, 5]]);
     }));
     return _ensureEpg.apply(this, arguments);
   }
@@ -4203,37 +4405,37 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _loadStatus.apply(this, arguments);
   }
   function _loadStatus() {
-    _loadStatus = _asyncToGenerator(_regenerator().m(function _callee34() {
-      var raw, _t37;
-      return _regenerator().w(function (_context35) {
-        while (1) switch (_context35.p = _context35.n) {
+    _loadStatus = _asyncToGenerator(_regenerator().m(function _callee36() {
+      var raw, _t39;
+      return _regenerator().w(function (_context38) {
+        while (1) switch (_context38.p = _context38.n) {
           case 0:
             if (!statusLoading) {
-              _context35.n = 1;
+              _context38.n = 1;
               break;
             }
-            return _context35.a(2);
+            return _context38.a(2);
           case 1:
             statusLoading = true;
-            _context35.p = 2;
-            _context35.n = 3;
+            _context38.p = 2;
+            _context38.n = 3;
             return getJSON("/channel_status.json");
           case 3:
-            raw = _context35.v;
+            raw = _context38.v;
             if (raw) applyStatus(raw);
-            _context35.n = 5;
+            _context38.n = 5;
             break;
           case 4:
-            _context35.p = 4;
-            _t37 = _context35.v;
+            _context38.p = 4;
+            _t39 = _context38.v;
           case 5:
-            _context35.p = 5;
+            _context38.p = 5;
             statusLoading = false;
-            return _context35.f(5);
+            return _context38.f(5);
           case 6:
-            return _context35.a(2);
+            return _context38.a(2);
         }
-      }, _callee34, null, [[2, 4, 5, 6]]);
+      }, _callee36, null, [[2, 4, 5, 6]]);
     }));
     return _loadStatus.apply(this, arguments);
   }
@@ -4285,32 +4487,32 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       renderEpgCard(state.currentChannel);
     }
   }
-  function loadInfo(_x21, _x22) {
+  function loadInfo(_x22, _x23) {
     return _loadInfo.apply(this, arguments);
   }
   function _loadInfo() {
-    _loadInfo = _asyncToGenerator(_regenerator().m(function _callee35(type, tmdb) {
-      var _t38;
-      return _regenerator().w(function (_context36) {
-        while (1) switch (_context36.p = _context36.n) {
+    _loadInfo = _asyncToGenerator(_regenerator().m(function _callee37(type, tmdb) {
+      var _t40;
+      return _regenerator().w(function (_context39) {
+        while (1) switch (_context39.p = _context39.n) {
           case 0:
             if (tmdb) {
-              _context36.n = 1;
+              _context39.n = 1;
               break;
             }
-            return _context36.a(2, null);
+            return _context39.a(2, null);
           case 1:
-            _context36.p = 1;
-            _context36.n = 2;
+            _context39.p = 1;
+            _context39.n = 2;
             return getJSON("/" + type + "_info/" + encodeURIComponent(tmdb) + ".json");
           case 2:
-            return _context36.a(2, _context36.v);
+            return _context39.a(2, _context39.v);
           case 3:
-            _context36.p = 3;
-            _t38 = _context36.v;
-            return _context36.a(2, null);
+            _context39.p = 3;
+            _t40 = _context39.v;
+            return _context39.a(2, null);
         }
-      }, _callee35, null, [[1, 3]]);
+      }, _callee37, null, [[1, 3]]);
     }));
     return _loadInfo.apply(this, arguments);
   }
@@ -4328,68 +4530,68 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       localStorage.setItem(LS_RATE, JSON.stringify(all));
     } catch (e) {}
   }
-  function loadCommunity(_x23, _x24) {
+  function loadCommunity(_x24, _x25) {
     return _loadCommunity.apply(this, arguments);
   }
   function _loadCommunity() {
-    _loadCommunity = _asyncToGenerator(_regenerator().m(function _callee36(type, tmdb) {
-      var _t39;
-      return _regenerator().w(function (_context37) {
-        while (1) switch (_context37.p = _context37.n) {
+    _loadCommunity = _asyncToGenerator(_regenerator().m(function _callee38(type, tmdb) {
+      var _t41;
+      return _regenerator().w(function (_context40) {
+        while (1) switch (_context40.p = _context40.n) {
           case 0:
             if (tmdb) {
-              _context37.n = 1;
+              _context40.n = 1;
               break;
             }
-            return _context37.a(2, null);
+            return _context40.a(2, null);
           case 1:
-            _context37.p = 1;
-            _context37.n = 2;
+            _context40.p = 1;
+            _context40.n = 2;
             return getJSON("/ratings/" + type + "/" + encodeURIComponent(tmdb) + ".json");
           case 2:
-            return _context37.a(2, _context37.v);
+            return _context40.a(2, _context40.v);
           case 3:
-            _context37.p = 3;
-            _t39 = _context37.v;
-            return _context37.a(2, null);
+            _context40.p = 3;
+            _t41 = _context40.v;
+            return _context40.a(2, null);
         }
-      }, _callee36, null, [[1, 3]]);
+      }, _callee38, null, [[1, 3]]);
     }));
     return _loadCommunity.apply(this, arguments);
   }
-  function rate(_x25, _x26, _x27, _x28) {
+  function rate(_x26, _x27, _x28, _x29) {
     return _rate.apply(this, arguments);
   }
   function _rate() {
-    _rate = _asyncToGenerator(_regenerator().m(function _callee37(type, tmdb, name, stars) {
-      var k, cur, sum, count, _t40, _t41;
-      return _regenerator().w(function (_context38) {
-        while (1) switch (_context38.p = _context38.n) {
+    _rate = _asyncToGenerator(_regenerator().m(function _callee39(type, tmdb, name, stars) {
+      var k, cur, sum, count, _t42, _t43;
+      return _regenerator().w(function (_context41) {
+        while (1) switch (_context41.p = _context41.n) {
           case 0:
             if (tmdb) {
-              _context38.n = 1;
+              _context41.n = 1;
               break;
             }
             toast("Sem nota disponível para este título.");
-            return _context38.a(2);
+            return _context41.a(2);
           case 1:
             k = type + ":" + tmdb;
             saveLocalRating(k, stars);
-            _context38.p = 2;
-            _context38.n = 3;
+            _context41.p = 2;
+            _context41.n = 3;
             return loadCommunity(type, tmdb);
           case 3:
-            _t40 = _context38.v;
-            if (_t40) {
-              _context38.n = 4;
+            _t42 = _context41.v;
+            if (_t42) {
+              _context41.n = 4;
               break;
             }
-            _t40 = {};
+            _t42 = {};
           case 4:
-            cur = _t40;
+            cur = _t42;
             sum = (Number(cur.sum) || 0) + stars;
             count = (Number(cur.count) || 0) + 1;
-            _context38.n = 5;
+            _context41.n = 5;
             return patchJSON("/ratings/" + type + "/" + encodeURIComponent(tmdb) + ".json", {
               sum: sum,
               count: count,
@@ -4398,16 +4600,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             });
           case 5:
             toast("Nota salva: " + stars + " " + (stars > 1 ? "estrelas" : "estrela"));
-            _context38.n = 7;
+            _context41.n = 7;
             break;
           case 6:
-            _context38.p = 6;
-            _t41 = _context38.v;
+            _context41.p = 6;
+            _t43 = _context41.v;
             toast("Nota salva neste aparelho.");
           case 7:
-            return _context38.a(2);
+            return _context41.a(2);
         }
-      }, _callee37, null, [[2, 6]]);
+      }, _callee39, null, [[2, 6]]);
     }));
     return _rate.apply(this, arguments);
   }
@@ -4623,20 +4825,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var img = bg ? '<img class="who-bg" src="' + esc(bg) + '" alt="" loading="lazy"><span class="who-shade"></span>' : "";
     return '<div class="who-card who-' + kind + '" tabindex="0" role="button" data-route="' + route + '">' + img + '<span class="who-accent"></span>' + '<span class="go">' + I.chev + "</span>" + '<div class="ic">' + ic + "</div>" + "<h2>" + esc(title) + "</h2>" + "<p>" + esc(desc) + (badge ? " · <b>" + esc(badge) + "</b>" : "") + "</p>" + "</div>";
   }
-  function openContinueRecord(_x29) {
+  function openContinueRecord(_x30) {
     return _openContinueRecord.apply(this, arguments);
   }
   function _openContinueRecord() {
-    _openContinueRecord = _asyncToGenerator(_regenerator().m(function _callee38(rec) {
-      var type, pool, full, node, _t42;
-      return _regenerator().w(function (_context39) {
-        while (1) switch (_context39.p = _context39.n) {
+    _openContinueRecord = _asyncToGenerator(_regenerator().m(function _callee40(rec) {
+      var type, pool, full, node, _t44;
+      return _regenerator().w(function (_context42) {
+        while (1) switch (_context42.p = _context42.n) {
           case 0:
             if (rec) {
-              _context39.n = 1;
+              _context42.n = 1;
               break;
             }
-            return _context39.a(2);
+            return _context42.a(2);
           case 1:
             type = rec.type === "series" ? "series" : "movies";
             pool = type === "series" ? state.series : state.movies.items;
@@ -4644,22 +4846,22 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               return x.id === rec.id;
             }) || null;
             if (full) {
-              _context39.n = 5;
+              _context42.n = 5;
               break;
             }
-            _context39.p = 2;
-            _context39.n = 3;
+            _context42.p = 2;
+            _context42.n = 3;
             return getJSON("/" + type + "/" + encodeURIComponent(rec.id) + ".json");
           case 3:
-            node = _context39.v;
+            node = _context42.v;
             if (node) full = Object.assign({
               id: rec.id
             }, node);
-            _context39.n = 5;
+            _context42.n = 5;
             break;
           case 4:
-            _context39.p = 4;
-            _t42 = _context39.v;
+            _context42.p = 4;
+            _t44 = _context42.v;
           case 5:
             full = full || {
               id: rec.id,
@@ -4668,9 +4870,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             };
             openDetail(rec.type === "series" ? "series" : "movie", full);
           case 6:
-            return _context39.a(2);
+            return _context42.a(2);
         }
-      }, _callee38, null, [[2, 4]]);
+      }, _callee40, null, [[2, 4]]);
     }));
     return _openContinueRecord.apply(this, arguments);
   }
@@ -4728,10 +4930,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var catalogKind = "movies";
   function catalogBase() {
     var q = norm(state.query);
-    var src = catalogKind === "movies" ? q && state.movies.all ? state.movies.all : state.movies.items : state.series;
-    return q ? src.filter(function (m) {
+    if (catalogKind === "movies") {
+      if (q) {
+        if (isLegacyUi() && state.movies.searchItems && state.movies.searchItems.length) return state.movies.searchItems;
+        var src = state.movies.all || state.movies.items;
+        return src.filter(function (m) {
+          return (m._n != null ? m._n : norm(m.name + " " + (m.group || ""))).includes(q);
+        });
+      }
+      return state.movies.items;
+    }
+    return q ? state.series.filter(function (m) {
       return (m._n != null ? m._n : norm(m.name + " " + (m.group || ""))).includes(q);
-    }) : src;
+    }) : state.series;
   }
   function renderCatalog(kind) {
     catalogKind = kind;
@@ -4749,7 +4960,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return;
     }
     var q = norm(state.query);
-    if (isMovies && q && !state.movies.all && !state.movies.allLoading && !state.movies.allError) loadAllMovies();
+    if (isMovies && q) {
+      if (isLegacyUi()) searchMoviesRemote(state.query);else if (!state.movies.all && !state.movies.allLoading && !state.movies.allError) loadAllMovies();
+    }
     var items = catalogBase();
     if (!isMovies) state.seriesShown = SERIES_PAGE;
     var capped = isMovies && q && items.length > SEARCH_MAX;
@@ -4773,13 +4986,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return posterHTML(m, isMovies ? "Filme" : m.group || "Série", isMovies ? 'data-movie="' + esc(m.id) + '"' : 'data-serie="' + esc(m.id) + '"');
     }).join("");
     var sentinelText;
-    if (isMovies && q && !state.movies.all) {
+    if (isMovies && q && (state.movies.searchLoading || !isLegacyUi() && !state.movies.all)) {
       sentinelText = state.movies.allError ? "Não foi possível buscar em todo o catálogo." : "Buscando em todo o catálogo…";
     } else if (capped) {
       sentinelText = "Mostrando " + SEARCH_MAX + " de " + items.length + ". Refine a busca.";
     } else if (hasMore) sentinelText = "Carregando mais…";else sentinelText = q ? "Fim dos resultados" : "Fim do catálogo";
     var countTxt = isMovies ? q ? items.length + " resultados" : items.length + "+ itens" : items.length + " itens";
-    app.innerHTML = '<div class="section-title"><h1>' + (isMovies ? "Filmes" : "Séries") + '</h1><span class="count" id="countLabel">' + countTxt + "</span></div>" + rows + '<div class="subhead"><h2>' + (q ? "Resultados" : "Todos") + '</h2><span class="count" id="countLabel2">' + items.length + '</span></div>' + '<div class="grid" id="catalogGrid">' + cards + "</div>" + '<div class="sentinel" id="sentinel">' + sentinelText + "</div>" + (!items.length && !(isMovies && q && !state.movies.all) ? '<div class="empty-state">Nada encontrado.</div>' : "");
+    app.innerHTML = '<div class="section-title"><h1>' + (isMovies ? "Filmes" : "Séries") + '</h1><span class="count" id="countLabel">' + countTxt + "</span></div>" + rows + '<div class="subhead"><h2>' + (q ? "Resultados" : "Todos") + '</h2><span class="count" id="countLabel2">' + items.length + '</span></div>' + '<div class="grid" id="catalogGrid">' + cards + "</div>" + '<div class="sentinel" id="sentinel">' + sentinelText + "</div>" + (!items.length && !(isMovies && q && (state.movies.searchLoading || !isLegacyUi() && !state.movies.all)) ? '<div class="empty-state">Nada encontrado.</div>' : "");
     bindCards();
     if (hasMore) setupInfinite();else if (io) {
       io.disconnect();
@@ -4822,52 +5035,52 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _moreItems.apply(this, arguments);
   }
   function _moreItems() {
-    _moreItems = _asyncToGenerator(_regenerator().m(function _callee39() {
-      var sentinel, wasMore, items, grid, base, start, end, add, label, label2, _t43;
-      return _regenerator().w(function (_context40) {
-        while (1) switch (_context40.p = _context40.n) {
+    _moreItems = _asyncToGenerator(_regenerator().m(function _callee41() {
+      var sentinel, wasMore, items, grid, base, start, end, add, label, label2, _t45;
+      return _regenerator().w(function (_context43) {
+        while (1) switch (_context43.p = _context43.n) {
           case 0:
             sentinel = $("#sentinel");
             wasMore = !!(document.activeElement && document.activeElement.id === "moreMovies");
             if (!(catalogKind === "movies")) {
-              _context40.n = 7;
+              _context43.n = 7;
               break;
             }
             if (!norm(state.query)) {
-              _context40.n = 1;
+              _context43.n = 1;
               break;
             }
-            return _context40.a(2);
+            return _context43.a(2);
           case 1:
             if (!(state.movies.done || state.movies.loading)) {
-              _context40.n = 2;
+              _context43.n = 2;
               break;
             }
-            return _context40.a(2);
+            return _context43.a(2);
           case 2:
             if (sentinel) sentinel.textContent = "Carregando mais…";
-            _context40.p = 3;
-            _context40.n = 4;
+            _context43.p = 3;
+            _context43.n = 4;
             return loadMovies(false);
           case 4:
-            _context40.n = 6;
+            _context43.n = 6;
             break;
           case 5:
-            _context40.p = 5;
-            _t43 = _context40.v;
+            _context43.p = 5;
+            _t45 = _context43.v;
             if (sentinel) sentinel.textContent = "Erro ao carregar";
-            return _context40.a(2);
+            return _context43.a(2);
           case 6:
-            _context40.n = 9;
+            _context43.n = 9;
             break;
           case 7:
             items = catalogBase();
             if (catalogHasMore()) {
-              _context40.n = 8;
+              _context43.n = 8;
               break;
             }
             paintInfinite();
-            return _context40.a(2);
+            return _context43.a(2);
           case 8:
             state.seriesShown = Math.min(state.seriesShown + SERIES_PAGE, items.length);
           case 9:
@@ -4891,9 +5104,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }
             paintInfinite();
           case 10:
-            return _context40.a(2);
+            return _context43.a(2);
         }
-      }, _callee39, null, [[3, 5]]);
+      }, _callee41, null, [[3, 5]]);
     }));
     return _moreItems.apply(this, arguments);
   }
@@ -4929,7 +5142,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           }
         }, _callee3);
       }));
-      return function (_x30) {
+      return function (_x31) {
         return _ref2.apply(this, arguments);
       };
     }(), {
@@ -5830,10 +6043,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _trySource.apply(this, arguments);
   }
   function _trySource() {
-    _trySource = _asyncToGenerator(_regenerator().m(function _callee40() {
+    _trySource = _asyncToGenerator(_regenerator().m(function _callee42() {
       var v, gen, url, resolved, isMpd, isProgressive, isHls, hlsJs;
-      return _regenerator().w(function (_context41) {
-        while (1) switch (_context41.n) {
+      return _regenerator().w(function (_context44) {
+        while (1) switch (_context44.n) {
           case 0:
             clearTimeout(live.retry);
             live.retry = 0;
@@ -5843,10 +6056,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             live.external = false;
             v = live.video;
             if (v) {
-              _context41.n = 1;
+              _context44.n = 1;
               break;
             }
-            return _context41.a(2);
+            return _context44.a(2);
           case 1:
             gen = ++live.gen;
             clearTimeout(live.watchdog);
@@ -5856,54 +6069,54 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             destroyHls();
             url = live.sources[live.idx];
             if (url) {
-              _context41.n = 2;
+              _context44.n = 2;
               break;
             }
             showOverlay(false);
-            return _context41.a(2);
+            return _context44.a(2);
           case 2:
             if (!(blocksHttp() && /^http:\/\//i.test(url))) {
-              _context41.n = 9;
+              _context44.n = 9;
               break;
             }
             showOverlay(true);
-            _context41.n = 3;
+            _context44.n = 3;
             return resolveHttps(url);
           case 3:
-            resolved = _context41.v;
+            resolved = _context44.v;
             if (!(gen !== live.gen)) {
-              _context41.n = 4;
+              _context44.n = 4;
               break;
             }
-            return _context41.a(2);
+            return _context44.a(2);
           case 4:
             if (!resolved) {
-              _context41.n = 5;
+              _context44.n = 5;
               break;
             }
             url = resolved;
-            _context41.n = 9;
+            _context44.n = 9;
             break;
           case 5:
-            _context41.n = 6;
+            _context44.n = 6;
             return checkHttpBlockAndRedirect(true);
           case 6:
-            if (!_context41.v) {
-              _context41.n = 7;
+            if (!_context44.v) {
+              _context44.n = 7;
               break;
             }
-            return _context41.a(2);
+            return _context44.a(2);
           case 7:
             if (!(live.idx + 1 < live.sources.length)) {
-              _context41.n = 8;
+              _context44.n = 8;
               break;
             }
             live.idx++;
-            return _context41.a(2, trySource());
+            return _context44.a(2, trySource());
           case 8:
             showOverlay(false);
             toast("Fonte HTTP bloqueada em página HTTPS. Use o aplicativo.", "err");
-            return _context41.a(2);
+            return _context44.a(2);
           case 9:
             showOverlay(true);
             isMpd = /\.mpd(\?|#|$)/i.test(url);
@@ -6008,9 +6221,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               if (live.noVideoSignal) showHevcUnsupported();else nextSource();
             }, 12000);
           case 10:
-            return _context41.a(2);
+            return _context44.a(2);
         }
-      }, _callee40);
+      }, _callee42);
     }));
     return _trySource.apply(this, arguments);
   }
@@ -6183,65 +6396,65 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     live.video = null;
     live.ok = false;
   }
-  function ensureMovieFull(_x31) {
+  function ensureMovieFull(_x32) {
     return _ensureMovieFull.apply(this, arguments);
   }
   function _ensureMovieFull() {
-    _ensureMovieFull = _asyncToGenerator(_regenerator().m(function _callee41(item) {
-      var raw, _t44;
-      return _regenerator().w(function (_context42) {
-        while (1) switch (_context42.p = _context42.n) {
+    _ensureMovieFull = _asyncToGenerator(_regenerator().m(function _callee43(item) {
+      var raw, _t46;
+      return _regenerator().w(function (_context45) {
+        while (1) switch (_context45.p = _context45.n) {
           case 0:
             if (item) {
-              _context42.n = 1;
+              _context45.n = 1;
               break;
             }
-            return _context42.a(2, item);
+            return _context45.a(2, item);
           case 1:
             if (!(item.url || item.fontes && item.fontes.length)) {
-              _context42.n = 2;
+              _context45.n = 2;
               break;
             }
-            return _context42.a(2, item);
+            return _context45.a(2, item);
           case 2:
-            _context42.p = 2;
-            _context42.n = 3;
+            _context45.p = 2;
+            _context45.n = 3;
             return getJSON("/movies/" + encodeURIComponent(item.id) + ".json");
           case 3:
-            raw = _context42.v;
+            raw = _context45.v;
             if (raw && _typeof(raw) === "object") Object.assign(item, raw);
-            _context42.n = 5;
+            _context45.n = 5;
             break;
           case 4:
-            _context42.p = 4;
-            _t44 = _context42.v;
+            _context45.p = 4;
+            _t46 = _context45.v;
           case 5:
-            return _context42.a(2, item);
+            return _context45.a(2, item);
         }
-      }, _callee41, null, [[2, 4]]);
+      }, _callee43, null, [[2, 4]]);
     }));
     return _ensureMovieFull.apply(this, arguments);
   }
-  function openDetail(_x32, _x33) {
+  function openDetail(_x33, _x34) {
     return _openDetail.apply(this, arguments);
   }
   function _openDetail() {
-    _openDetail = _asyncToGenerator(_regenerator().m(function _callee42(type, item) {
+    _openDetail = _asyncToGenerator(_regenerator().m(function _callee44(type, item) {
       var wasOpen, backdrop, dActions, isSeries, resume, act, body, tmdb, _yield$Promise$all, _yield$Promise$all2, info, community;
-      return _regenerator().w(function (_context43) {
-        while (1) switch (_context43.n) {
+      return _regenerator().w(function (_context46) {
+        while (1) switch (_context46.n) {
           case 0:
             if (item) {
-              _context43.n = 1;
+              _context46.n = 1;
               break;
             }
-            return _context43.a(2);
+            return _context46.a(2);
           case 1:
             if (!(type === "movie")) {
-              _context43.n = 2;
+              _context46.n = 2;
               break;
             }
-            _context43.n = 2;
+            _context46.n = 2;
             return ensureMovieFull(item);
           case 2:
             wasOpen = detail && !detail.classList.contains("hidden");
@@ -6282,27 +6495,27 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             body = $("#dBody");
             if (isSeries) body.innerHTML = '<div class="eps-empty">Carregando episódios…</div>';
             tmdb = item.tmdb || "";
-            _context43.n = 3;
+            _context46.n = 3;
             return Promise.all([loadInfo(type, tmdb), tmdb ? loadCommunity(type, tmdb) : Promise.resolve(null)]);
           case 3:
-            _yield$Promise$all = _context43.v;
+            _yield$Promise$all = _context46.v;
             _yield$Promise$all2 = _slicedToArray(_yield$Promise$all, 2);
             info = _yield$Promise$all2[0];
             community = _yield$Promise$all2[1];
             if (!(!state.dstate || state.dstate.item !== item)) {
-              _context43.n = 4;
+              _context46.n = 4;
               break;
             }
-            return _context43.a(2);
+            return _context46.a(2);
           case 4:
             state.dstate.info = info;
             state.dstate.community = community;
             applyInfo();
             if (isSeries) loadEpisodes(item);
           case 5:
-            return _context43.a(2);
+            return _context46.a(2);
         }
-      }, _callee42);
+      }, _callee44);
     }));
     return _openDetail.apply(this, arguments);
   }
@@ -6347,27 +6560,27 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
     });
   }
-  function loadEpisodes(_x34) {
+  function loadEpisodes(_x35) {
     return _loadEpisodes.apply(this, arguments);
   }
   function _loadEpisodes() {
-    _loadEpisodes = _asyncToGenerator(_regenerator().m(function _callee43(show) {
-      var eps, raw, grouped, _iterator4, _step4, _loop2, verRank, body, seasons, sKeys, first, html, drawSeason, _t45, _t46;
-      return _regenerator().w(function (_context45) {
-        while (1) switch (_context45.p = _context45.n) {
+    _loadEpisodes = _asyncToGenerator(_regenerator().m(function _callee45(show) {
+      var eps, raw, grouped, _iterator4, _step4, _loop3, verRank, body, seasons, sKeys, first, html, drawSeason, _t47, _t48;
+      return _regenerator().w(function (_context48) {
+        while (1) switch (_context48.p = _context48.n) {
           case 0:
             eps = [];
-            _context45.p = 1;
-            _context45.n = 2;
+            _context48.p = 1;
+            _context48.n = 2;
             return getJSON("/series_eps/" + encodeURIComponent(show.id) + ".json");
           case 2:
-            raw = _context45.v;
+            raw = _context48.v;
             eps = Array.isArray(raw) ? raw : raw ? Object.values(raw) : [];
-            _context45.n = 4;
+            _context48.n = 4;
             break;
           case 3:
-            _context45.p = 3;
-            _t45 = _context45.v;
+            _context48.p = 3;
+            _t47 = _context48.v;
             eps = [];
           case 4:
             eps = eps.filter(function (e) {
@@ -6375,11 +6588,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             });
             grouped = new Map();
             _iterator4 = _createForOfIteratorHelper(eps);
-            _context45.p = 5;
-            _loop2 = _regenerator().m(function _loop2() {
+            _context48.p = 5;
+            _loop3 = _regenerator().m(function _loop3() {
               var e, s, n, ver, k, urls, cur;
-              return _regenerator().w(function (_context44) {
-                while (1) switch (_context44.n) {
+              return _regenerator().w(function (_context47) {
+                while (1) switch (_context47.n) {
                   case 0:
                     e = _step4.value;
                     s = e.s || 0, n = e.e || 0;
@@ -6414,31 +6627,31 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                       if (!cur.url && e.url) cur.url = e.url;
                     }
                   case 1:
-                    return _context44.a(2);
+                    return _context47.a(2);
                 }
-              }, _loop2);
+              }, _loop3);
             });
             _iterator4.s();
           case 6:
             if ((_step4 = _iterator4.n()).done) {
-              _context45.n = 8;
+              _context48.n = 8;
               break;
             }
-            return _context45.d(_regeneratorValues(_loop2()), 7);
+            return _context48.d(_regeneratorValues(_loop3()), 7);
           case 7:
-            _context45.n = 6;
+            _context48.n = 6;
             break;
           case 8:
-            _context45.n = 10;
+            _context48.n = 10;
             break;
           case 9:
-            _context45.p = 9;
-            _t46 = _context45.v;
-            _iterator4.e(_t46);
+            _context48.p = 9;
+            _t48 = _context48.v;
+            _iterator4.e(_t48);
           case 10:
-            _context45.p = 10;
+            _context48.p = 10;
             _iterator4.f();
-            return _context45.f(10);
+            return _context48.f(10);
           case 11:
             eps = Array.from(grouped.values());
             eps.forEach(function (e) {
@@ -6458,17 +6671,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             state.dstate.eps = eps;
             body = $("#dBody");
             if (body) {
-              _context45.n = 12;
+              _context48.n = 12;
               break;
             }
-            return _context45.a(2);
+            return _context48.a(2);
           case 12:
             if (eps.length) {
-              _context45.n = 13;
+              _context48.n = 13;
               break;
             }
             body.innerHTML = '<div class="eps-title"><h2>Episódios</h2></div><div class="eps-empty">Nenhum episódio disponível para esta série.</div>';
-            return _context45.a(2);
+            return _context48.a(2);
           case 13:
             seasons = {};
             eps.forEach(function (e) {
@@ -6516,9 +6729,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               });
             });
           case 14:
-            return _context45.a(2);
+            return _context48.a(2);
         }
-      }, _callee43, null, [[5, 9, 10, 11], [1, 3]]);
+      }, _callee45, null, [[5, 9, 10, 11], [1, 3]]);
     }));
     return _loadEpisodes.apply(this, arguments);
   }
@@ -6610,28 +6823,28 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _resumeFromDetail.apply(this, arguments);
   }
   function _resumeFromDetail() {
-    _resumeFromDetail = _asyncToGenerator(_regenerator().m(function _callee44() {
+    _resumeFromDetail = _asyncToGenerator(_regenerator().m(function _callee46() {
       var ds, type, item, eps, rec, ep;
-      return _regenerator().w(function (_context46) {
-        while (1) switch (_context46.n) {
+      return _regenerator().w(function (_context49) {
+        while (1) switch (_context49.n) {
           case 0:
             ds = state.dstate;
             if (ds) {
-              _context46.n = 1;
+              _context49.n = 1;
               break;
             }
-            return _context46.a(2);
+            return _context49.a(2);
           case 1:
             type = ds.type, item = ds.item, eps = ds.eps;
             rec = getContinue(type, item.id);
             if (rec) {
-              _context46.n = 2;
+              _context49.n = 2;
               break;
             }
-            return _context46.a(2);
+            return _context49.a(2);
           case 2:
             if (!(type === "movie")) {
-              _context46.n = 3;
+              _context49.n = 3;
               break;
             }
             openPlayer(item, {
@@ -6645,17 +6858,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 image: item.image || ""
               }
             });
-            return _context46.a(2);
+            return _context49.a(2);
           case 3:
             ep = (eps || []).find(function (e) {
               return (e.s || 1) === Number(rec.season || 1) && e.e === Number(rec.episode);
             });
             if (ep) {
-              _context46.n = 4;
+              _context49.n = 4;
               break;
             }
             playFromDetail();
-            return _context46.a(2);
+            return _context49.a(2);
           case 4:
             openPlayer(ep, {
               title: item.name,
@@ -6671,9 +6884,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               }
             });
           case 5:
-            return _context46.a(2);
+            return _context49.a(2);
         }
-      }, _callee44);
+      }, _callee46);
     }));
     return _resumeFromDetail.apply(this, arguments);
   }
@@ -6685,8 +6898,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     clearVodWarm();
     scheduleScopeFocus(80);
   }
-  function isDeadVodHost(u) {
-    return /(encontreaquix\.org|dbonline\.tech-cdn\.top|z\.newlive\.cfd)(:\d+)?(\/|$)/i.test(String(u || ""));
+  function httpsTwin(u) {
+    u = String(u || "");
+    if (!/^http:\/\//i.test(u)) return "";
+    return u.replace(/^http:\/\//i, "https://").replace(/:80(?=\/|$)/, "");
   }
   function vodSources(item) {
     var urls = [item.url].concat((item.fontes || []).map(function (f) {
@@ -6695,10 +6910,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var list = Array.from(new Set(urls)).filter(function (u) {
       return !/\.mpd(\?|#|$)/i.test(u);
     });
-    var alive = list.filter(function (u) {
-      return !isDeadVodHost(u);
+    var extra = [];
+    list.forEach(function (u) {
+      var h = httpsTwin(u);
+      if (h && h !== u && extra.indexOf(h) < 0 && list.indexOf(h) < 0) extra.push(h);
     });
-    if (alive.length) list = alive;
+    list = extra.concat(list);
     return list.map(function (u, i) {
       return {
         u: u,
@@ -6716,10 +6933,26 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return /^https:\/\//i.test(u) && /\.(mp4|m4v|mov|webm|mkv|ogv|ogg)(\?|#|$)/i.test(u);
     }) || "";
   }
+  function resetVodElement() {
+    vodWarm.url = "";
+    try {
+      pvVideo.pause();
+      pvVideo.removeAttribute("src");
+      pvVideo.load();
+    } catch (e) {}
+    pvVideo.onerror = null;
+    var tm = $("#pvTime");
+    if (tm) tm.textContent = "00:00 / 00:00";
+    var fill = $("#pvFill");
+    if (fill) fill.style.width = "0%";
+    var buf = $("#pvBuf");
+    if (buf) buf.style.width = "0%";
+    var seek = $("#pvSeek");
+    if (seek) seek.value = "0";
+  }
   function prewarmVod(item) {
     try {
       if (!item || !pvVideo) return;
-      if (isLegacyUi()) return;
       if (player && !player.classList.contains("hidden")) return;
       var url = warmSource(item);
       if (!url) return;
@@ -6769,6 +7002,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       destroyHls();
     }
     var wasOpen = player && !player.classList.contains("hidden");
+    var keepWarm = vodWarm.url && srcs.indexOf(vodWarm.url) >= 0;
+    if (!keepWarm) resetVodElement();
     vod.sources = srcs;
     vod.idx = 0;
     vod.ctx = meta && meta.ctx || null;
@@ -6786,14 +7021,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     tryVodSource();
     scheduleHide();
   }
-  function tryVodSource(_x35) {
+  function tryVodSource(_x36) {
     return _tryVodSource.apply(this, arguments);
   }
   function _tryVodSource() {
-    _tryVodSource = _asyncToGenerator(_regenerator().m(function _callee45(retryUrl) {
+    _tryVodSource = _asyncToGenerator(_regenerator().m(function _callee47(retryUrl) {
       var v, gen, url, n, httpOnHttps, proto;
-      return _regenerator().w(function (_context47) {
-        while (1) switch (_context47.n) {
+      return _regenerator().w(function (_context50) {
+        while (1) switch (_context50.n) {
           case 0:
             v = pvVideo;
             gen = ++vod.gen;
@@ -6809,12 +7044,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               vod.triedScheme = false;
             }
             if (url) {
-              _context47.n = 1;
+              _context50.n = 1;
               break;
             }
             closePlayer();
             toast("Não foi possível tocar este vídeo.", "err");
-            return _context47.a(2);
+            return _context50.a(2);
           case 1:
             n = vod.sources.length;
             showLoad(true, retryUrl ? "Buscando fonte segura…" : vod.idx > 0 ? "Tentando outra fonte (" + (vod.idx + 1) + "/" + n + ")…" : "Carregando…");
@@ -6833,9 +7068,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             startVodMedia(url, gen);
             armVodWatchdog(gen, httpOnHttps ? 2500 : isLegacyUi() ? 12000 : 20000);
           case 2:
-            return _context47.a(2);
+            return _context50.a(2);
         }
-      }, _callee45);
+      }, _callee47);
     }));
     return _tryVodSource.apply(this, arguments);
   }
@@ -7076,14 +7311,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     clearInterval(vod.vcTimer);
     vod.vcTimer = 0;
     destroyVodHls();
-    try {
-      pvVideo.pause();
-    } catch (e) {}
-    pvVideo.removeAttribute("src");
-    try {
-      pvVideo.load();
-    } catch (e) {}
-    pvVideo.onerror = null;
+    resetVodElement();
     showLoad(false);
     player.classList.add("hidden");
     document.body.classList.remove("player-open");
@@ -7236,23 +7464,23 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (i < 0) return null;
     return list[i + 1] || null;
   }
-  function playMaratonaItem(_x36) {
+  function playMaratonaItem(_x37) {
     return _playMaratonaItem.apply(this, arguments);
   }
   function _playMaratonaItem() {
-    _playMaratonaItem = _asyncToGenerator(_regenerator().m(function _callee46(item) {
-      var pool, _full2, node, full, _node, _t47, _t48;
-      return _regenerator().w(function (_context48) {
-        while (1) switch (_context48.p = _context48.n) {
+    _playMaratonaItem = _asyncToGenerator(_regenerator().m(function _callee48(item) {
+      var pool, _full2, node, full, _node, _t49, _t50;
+      return _regenerator().w(function (_context51) {
+        while (1) switch (_context51.p = _context51.n) {
           case 0:
             if (item) {
-              _context48.n = 1;
+              _context51.n = 1;
               break;
             }
-            return _context48.a(2, false);
+            return _context51.a(2, false);
           case 1:
             if (!(item.type === "movie")) {
-              _context48.n = 7;
+              _context51.n = 7;
               break;
             }
             pool = state.movies && state.movies.items || [];
@@ -7260,28 +7488,28 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               return x.id === item.key;
             }) || null;
             if (_full2) {
-              _context48.n = 5;
+              _context51.n = 5;
               break;
             }
-            _context48.p = 2;
-            _context48.n = 3;
+            _context51.p = 2;
+            _context51.n = 3;
             return getJSON("/movies/" + encodeURIComponent(item.key) + ".json");
           case 3:
-            node = _context48.v;
+            node = _context51.v;
             if (node) _full2 = Object.assign({
               id: item.key
             }, node);
-            _context48.n = 5;
+            _context51.n = 5;
             break;
           case 4:
-            _context48.p = 4;
-            _t47 = _context48.v;
+            _context51.p = 4;
+            _t49 = _context51.v;
           case 5:
             if (!(!_full2 || !vodSources(_full2).length)) {
-              _context48.n = 6;
+              _context51.n = 6;
               break;
             }
-            return _context48.a(2, false);
+            return _context51.a(2, false);
           case 6:
             openPlayer(_full2, {
               title: _full2.name,
@@ -7293,40 +7521,40 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 image: _full2.image || ""
               }
             });
-            return _context48.a(2, true);
+            return _context51.a(2, true);
           case 7:
             full = (state.series || []).find(function (x) {
               return x.id === item.key;
             }) || null;
             if (full) {
-              _context48.n = 11;
+              _context51.n = 11;
               break;
             }
-            _context48.p = 8;
-            _context48.n = 9;
+            _context51.p = 8;
+            _context51.n = 9;
             return getJSON("/series/" + encodeURIComponent(item.key) + ".json");
           case 9:
-            _node = _context48.v;
+            _node = _context51.v;
             if (_node) full = Object.assign({
               id: item.key
             }, _node);
-            _context48.n = 11;
+            _context51.n = 11;
             break;
           case 10:
-            _context48.p = 10;
-            _t48 = _context48.v;
+            _context51.p = 10;
+            _t50 = _context51.v;
           case 11:
             if (full) {
-              _context48.n = 12;
+              _context51.n = 12;
               break;
             }
-            return _context48.a(2, false);
+            return _context51.a(2, false);
           case 12:
             closePlayer();
             openDetail("series", full);
-            return _context48.a(2, true);
+            return _context51.a(2, true);
         }
-      }, _callee46, null, [[8, 10], [2, 4]]);
+      }, _callee48, null, [[8, 10], [2, 4]]);
     }));
     return _playMaratonaItem.apply(this, arguments);
   }
@@ -7334,31 +7562,31 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _onVodEnded.apply(this, arguments);
   }
   function _onVodEnded() {
-    _onVodEnded = _asyncToGenerator(_regenerator().m(function _callee47() {
+    _onVodEnded = _asyncToGenerator(_regenerator().m(function _callee49() {
       var ctx, next, ds, inMar, nxt, ok;
-      return _regenerator().w(function (_context49) {
-        while (1) switch (_context49.n) {
+      return _regenerator().w(function (_context52) {
+        while (1) switch (_context52.n) {
           case 0:
             ctx = vod.ctx;
             if (!(!ctx || !ctx.type)) {
-              _context49.n = 1;
+              _context52.n = 1;
               break;
             }
-            return _context49.a(2);
+            return _context52.a(2);
           case 1:
             if (!(ctx.type === "series")) {
-              _context49.n = 3;
+              _context52.n = 3;
               break;
             }
             clearContinue("series", ctx.id);
             next = dsNextEpisode(ctx);
             if (next) {
-              _context49.n = 2;
+              _context52.n = 2;
               break;
             }
             closePlayer();
             toast("Você chegou ao último episódio disponível.");
-            return _context49.a(2);
+            return _context52.a(2);
           case 2:
             ds = state.dstate;
             openPlayer(next, {
@@ -7373,10 +7601,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 episode: next.e
               }
             });
-            return _context49.a(2);
+            return _context52.a(2);
           case 3:
             if (!(ctx.type === "movie")) {
-              _context49.n = 6;
+              _context52.n = 6;
               break;
             }
             clearContinue("movie", ctx.id);
@@ -7384,32 +7612,32 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               id: ctx.id
             });
             if (!(inMar && state.settings && state.settings.autoNext)) {
-              _context49.n = 5;
+              _context52.n = 5;
               break;
             }
             nxt = maratonaNext(ctx);
             if (!nxt) {
-              _context49.n = 5;
+              _context52.n = 5;
               break;
             }
-            _context49.n = 4;
+            _context52.n = 4;
             return playMaratonaItem(nxt);
           case 4:
-            ok = _context49.v;
+            ok = _context52.v;
             if (!ok) {
-              _context49.n = 5;
+              _context52.n = 5;
               break;
             }
-            return _context49.a(2);
+            return _context52.a(2);
           case 5:
             closePlayer();
             if (inMar) setTimeout(function () {
               if (!player || player.classList.contains("hidden")) openMaratona();
             }, 150);
           case 6:
-            return _context49.a(2);
+            return _context52.a(2);
         }
-      }, _callee47);
+      }, _callee49);
     }));
     return _onVodEnded.apply(this, arguments);
   }
@@ -7550,14 +7778,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     syncPVMute();
     updatePVTime();
   }
-  function resolveMaratonaFull(_x37) {
+  function resolveMaratonaFull(_x38) {
     return _resolveMaratonaFull.apply(this, arguments);
   }
   function _resolveMaratonaFull() {
-    _resolveMaratonaFull = _asyncToGenerator(_regenerator().m(function _callee48(item) {
-      var type, key, pool, full, node, _t49;
-      return _regenerator().w(function (_context50) {
-        while (1) switch (_context50.p = _context50.n) {
+    _resolveMaratonaFull = _asyncToGenerator(_regenerator().m(function _callee50(item) {
+      var type, key, pool, full, node, _t51;
+      return _regenerator().w(function (_context53) {
+        while (1) switch (_context53.p = _context53.n) {
           case 0:
             type = item.type, key = item.key;
             pool = type === "series" ? state.series : state.movies && state.movies.items || [];
@@ -7565,26 +7793,26 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               return x.id === key;
             }) || null;
             if (full) {
-              _context50.n = 4;
+              _context53.n = 4;
               break;
             }
-            _context50.p = 1;
-            _context50.n = 2;
+            _context53.p = 1;
+            _context53.n = 2;
             return getJSON("/" + (type === "series" ? "series" : "movies") + "/" + encodeURIComponent(key) + ".json");
           case 2:
-            node = _context50.v;
+            node = _context53.v;
             if (node) full = Object.assign({
               id: key
             }, node);
-            _context50.n = 4;
+            _context53.n = 4;
             break;
           case 3:
-            _context50.p = 3;
-            _t49 = _context50.v;
+            _context53.p = 3;
+            _t51 = _context53.v;
           case 4:
-            return _context50.a(2, full);
+            return _context53.a(2, full);
         }
-      }, _callee48, null, [[1, 3]]);
+      }, _callee50, null, [[1, 3]]);
     }));
     return _resolveMaratonaFull.apply(this, arguments);
   }
@@ -7756,30 +7984,30 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _refreshAccountQuiet.apply(this, arguments);
   }
   function _refreshAccountQuiet() {
-    _refreshAccountQuiet = _asyncToGenerator(_regenerator().m(function _callee49() {
-      var fresh, _t50;
-      return _regenerator().w(function (_context51) {
-        while (1) switch (_context51.p = _context51.n) {
+    _refreshAccountQuiet = _asyncToGenerator(_regenerator().m(function _callee51() {
+      var fresh, _t52;
+      return _regenerator().w(function (_context54) {
+        while (1) switch (_context54.p = _context54.n) {
           case 0:
             if (!(!state.account || !state.account.code)) {
-              _context51.n = 1;
+              _context54.n = 1;
               break;
             }
-            return _context51.a(2, null);
+            return _context54.a(2, null);
           case 1:
-            _context51.p = 1;
-            _context51.n = 2;
+            _context54.p = 1;
+            _context54.n = 2;
             return findAccount(state.account.code);
           case 2:
-            fresh = _context51.v;
+            fresh = _context54.v;
             if (fresh) state.account = fresh;
-            return _context51.a(2, fresh);
+            return _context54.a(2, fresh);
           case 3:
-            _context51.p = 3;
-            _t50 = _context51.v;
-            return _context51.a(2, null);
+            _context54.p = 3;
+            _t52 = _context54.v;
+            return _context54.a(2, null);
         }
-      }, _callee49, null, [[1, 3]]);
+      }, _callee51, null, [[1, 3]]);
     }));
     return _refreshAccountQuiet.apply(this, arguments);
   }
@@ -7787,29 +8015,29 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _openLiveCfg.apply(this, arguments);
   }
   function _openLiveCfg() {
-    _openLiveCfg = _asyncToGenerator(_regenerator().m(function _callee50() {
+    _openLiveCfg = _asyncToGenerator(_regenerator().m(function _callee52() {
       var m, fresh, bad, ver;
-      return _regenerator().w(function (_context52) {
-        while (1) switch (_context52.n) {
+      return _regenerator().w(function (_context55) {
+        while (1) switch (_context55.n) {
           case 0:
             m = $("#liveCfg");
             if (m) {
-              _context52.n = 1;
+              _context55.n = 1;
               break;
             }
-            return _context52.a(2);
+            return _context55.a(2);
           case 1:
-            _context52.n = 2;
+            _context55.n = 2;
             return refreshAccountQuiet();
           case 2:
-            fresh = _context52.v;
+            fresh = _context55.v;
             if (!fresh) {
-              _context52.n = 3;
+              _context55.n = 3;
               break;
             }
             bad = checkAccount(fresh);
             if (!bad) {
-              _context52.n = 3;
+              _context55.n = 3;
               break;
             }
             stopHeartbeat();
@@ -7817,7 +8045,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             state.account = null;
             closeLiveCfg();
             showLogin(bad);
-            return _context52.a(2);
+            return _context55.a(2);
           case 3:
             renderCfgBody();
             ver = $("#cfgVer");
@@ -7825,9 +8053,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             m.classList.remove("hidden");
             if (tvMode) maybeAutoFocus("#cfgBody button");
           case 4:
-            return _context52.a(2);
+            return _context55.a(2);
         }
-      }, _callee50);
+      }, _callee52);
     }));
     return _openLiveCfg.apply(this, arguments);
   }
@@ -7838,55 +8066,55 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       scheduleScopeFocus(80);
     }
   }
-  function unlinkDevice(_x38) {
+  function unlinkDevice(_x39) {
     return _unlinkDevice.apply(this, arguments);
   }
   function _unlinkDevice() {
-    _unlinkDevice = _asyncToGenerator(_regenerator().m(function _callee51(deviceId) {
-      var a, rows, d, label, isThis, remaining, next, _t51;
-      return _regenerator().w(function (_context53) {
-        while (1) switch (_context53.p = _context53.n) {
+    _unlinkDevice = _asyncToGenerator(_regenerator().m(function _callee53(deviceId) {
+      var a, rows, d, label, isThis, remaining, next, _t53;
+      return _regenerator().w(function (_context56) {
+        while (1) switch (_context56.p = _context56.n) {
           case 0:
             a = state.account;
             if (a) {
-              _context53.n = 1;
+              _context56.n = 1;
               break;
             }
-            return _context53.a(2);
+            return _context56.a(2);
           case 1:
             rows = sortedAccountDevices(a);
             if (!(rows.length <= 1)) {
-              _context53.n = 2;
+              _context56.n = 2;
               break;
             }
             toast("É necessário manter pelo menos 1 aparelho vinculado.", "err");
-            return _context53.a(2);
+            return _context56.a(2);
           case 2:
             d = accountDevices(a)[deviceId] || {};
             label = deviceNick(d) || d.deviceName || "este aparelho";
             if (window.confirm("Desvincular \u201C" + label + "\u201D? A vaga ser\xE1 liberada.")) {
-              _context53.n = 3;
+              _context56.n = 3;
               break;
             }
-            return _context53.a(2);
+            return _context56.a(2);
           case 3:
             isThis = deviceId === currentDeviceId();
-            _context53.p = 4;
-            _context53.n = 5;
+            _context56.p = 4;
+            _context56.n = 5;
             return deleteJSON("/accounts/" + encodeURIComponent(a.code) + "/devices/" + encodeURIComponent(deviceId) + ".json");
           case 5:
-            _context53.n = 6;
+            _context56.n = 6;
             return deleteJSON("/sessions/" + encodeURIComponent(a.code) + "/" + encodeURIComponent(deviceId) + ".json").catch(function () {});
           case 6:
             remaining = rows.filter(function (r) {
               return r.deviceId !== deviceId;
             });
             if (!(a.deviceId === deviceId)) {
-              _context53.n = 7;
+              _context56.n = 7;
               break;
             }
             next = remaining[0] || {};
-            _context53.n = 7;
+            _context56.n = 7;
             return patchJSON("/accounts/" + encodeURIComponent(a.code) + ".json", {
               deviceId: next.deviceId || "",
               deviceName: next.deviceName || "",
@@ -7896,7 +8124,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             });
           case 7:
             if (!isThis) {
-              _context53.n = 8;
+              _context56.n = 8;
               break;
             }
             stopHeartbeat();
@@ -7907,63 +8135,63 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             if (location.hash) location.hash = "#/";
             app.innerHTML = "";
             showLogin("Este aparelho foi desvinculado.");
-            return _context53.a(2);
+            return _context56.a(2);
           case 8:
-            _context53.n = 9;
+            _context56.n = 9;
             return refreshAccountQuiet();
           case 9:
             renderCfgBody();
             renderAuthUI();
             toast("Aparelho desvinculado. A vaga foi liberada.", "ok");
-            _context53.n = 11;
+            _context56.n = 11;
             break;
           case 10:
-            _context53.p = 10;
-            _t51 = _context53.v;
-            toast("Falha ao desvincular: " + _t51.message, "err");
+            _context56.p = 10;
+            _t53 = _context56.v;
+            toast("Falha ao desvincular: " + _t53.message, "err");
           case 11:
-            return _context53.a(2);
+            return _context56.a(2);
         }
-      }, _callee51, null, [[4, 10]]);
+      }, _callee53, null, [[4, 10]]);
     }));
     return _unlinkDevice.apply(this, arguments);
   }
-  function requestScreens(_x39) {
+  function requestScreens(_x40) {
     return _requestScreens.apply(this, arguments);
   }
   function _requestScreens() {
-    _requestScreens = _asyncToGenerator(_regenerator().m(function _callee52(want) {
-      var a, limit, used, _t52;
-      return _regenerator().w(function (_context54) {
-        while (1) switch (_context54.p = _context54.n) {
+    _requestScreens = _asyncToGenerator(_regenerator().m(function _callee54(want) {
+      var a, limit, used, _t54;
+      return _regenerator().w(function (_context57) {
+        while (1) switch (_context57.p = _context57.n) {
           case 0:
             a = state.account;
             if (a) {
-              _context54.n = 1;
+              _context57.n = 1;
               break;
             }
-            return _context54.a(2);
+            return _context57.a(2);
           case 1:
             limit = maxScreensOf(a);
             used = sortedAccountDevices(a).length;
             want = Math.max(1, Math.min(MAX_SCREENS, Math.floor(Number(want) || 1)));
             if (!(want === limit)) {
-              _context54.n = 2;
+              _context57.n = 2;
               break;
             }
             toast("Você já tem " + limit + " tela(s).", "");
-            return _context54.a(2);
+            return _context57.a(2);
           case 2:
             if (want > limit) {}
             if (!(want < used)) {
-              _context54.n = 3;
+              _context57.n = 3;
               break;
             }
             toast("Desvincule " + (used - want) + " aparelho(s) antes de reduzir para " + want + " tela(s).", "err");
-            return _context54.a(2);
+            return _context57.a(2);
           case 3:
-            _context54.p = 3;
-            _context54.n = 4;
+            _context57.p = 3;
+            _context57.n = 4;
             return patchJSON("/accounts/" + encodeURIComponent(a.code) + "/screenRequest.json", {
               want: want,
               from: limit,
@@ -7980,16 +8208,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             };
             renderCfgBody();
             toast("Solicitação de " + want + " tela(s) enviada.", "ok");
-            _context54.n = 6;
+            _context57.n = 6;
             break;
           case 5:
-            _context54.p = 5;
-            _t52 = _context54.v;
-            toast("Falha ao solicitar: " + _t52.message, "err");
+            _context57.p = 5;
+            _t54 = _context57.v;
+            toast("Falha ao solicitar: " + _t54.message, "err");
           case 6:
-            return _context54.a(2);
+            return _context57.a(2);
         }
-      }, _callee52, null, [[3, 5]]);
+      }, _callee54, null, [[3, 5]]);
     }));
     return _requestScreens.apply(this, arguments);
   }
@@ -7997,35 +8225,35 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _cancelScreenRequest.apply(this, arguments);
   }
   function _cancelScreenRequest() {
-    _cancelScreenRequest = _asyncToGenerator(_regenerator().m(function _callee53() {
-      var a, _t53;
-      return _regenerator().w(function (_context55) {
-        while (1) switch (_context55.p = _context55.n) {
+    _cancelScreenRequest = _asyncToGenerator(_regenerator().m(function _callee55() {
+      var a, _t55;
+      return _regenerator().w(function (_context58) {
+        while (1) switch (_context58.p = _context58.n) {
           case 0:
             a = state.account;
             if (a) {
-              _context55.n = 1;
+              _context58.n = 1;
               break;
             }
-            return _context55.a(2);
+            return _context58.a(2);
           case 1:
-            _context55.p = 1;
-            _context55.n = 2;
+            _context58.p = 1;
+            _context58.n = 2;
             return deleteJSON("/accounts/" + encodeURIComponent(a.code) + "/screenRequest.json");
           case 2:
             a.screenRequest = null;
             renderCfgBody();
             toast("Solicitação cancelada.", "");
-            _context55.n = 4;
+            _context58.n = 4;
             break;
           case 3:
-            _context55.p = 3;
-            _t53 = _context55.v;
-            toast("Falha: " + _t53.message, "err");
+            _context58.p = 3;
+            _t55 = _context58.v;
+            toast("Falha: " + _t55.message, "err");
           case 4:
-            return _context55.a(2);
+            return _context58.a(2);
         }
-      }, _callee53, null, [[1, 3]]);
+      }, _callee55, null, [[1, 3]]);
     }));
     return _cancelScreenRequest.apply(this, arguments);
   }
@@ -8114,6 +8342,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var sid = el.getAttribute("data-serie");
         if (mid) {
           var m = state.movies.items.find(function (x) {
+            return x.id === mid;
+          }) || (state.movies.searchItems || []).find(function (x) {
             return x.id === mid;
           }) || state.movies.all && state.movies.all.find(function (x) {
             return x.id === mid;
@@ -8259,28 +8489,28 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _loadNotifications.apply(this, arguments);
   }
   function _loadNotifications() {
-    _loadNotifications = _asyncToGenerator(_regenerator().m(function _callee54() {
-      var raw, seen, list, queued, _t54;
-      return _regenerator().w(function (_context56) {
-        while (1) switch (_context56.p = _context56.n) {
+    _loadNotifications = _asyncToGenerator(_regenerator().m(function _callee56() {
+      var raw, seen, list, queued, _t56;
+      return _regenerator().w(function (_context59) {
+        while (1) switch (_context59.p = _context59.n) {
           case 0:
             if (!(!state.account || !state.appStarted || notifState.polling || !notifElement())) {
-              _context56.n = 1;
+              _context59.n = 1;
               break;
             }
-            return _context56.a(2);
+            return _context59.a(2);
           case 1:
             notifState.polling = true;
-            _context56.p = 2;
-            _context56.n = 3;
+            _context59.p = 2;
+            _context59.n = 3;
             return getJSON("/notifications.json");
           case 3:
-            raw = _context56.v;
+            raw = _context59.v;
             seen = notifSeenSet();
-            list = Object.entries(raw || {}).map(function (_ref11) {
-              var _ref12 = _slicedToArray(_ref11, 2),
-                id = _ref12[0],
-                n = _ref12[1];
+            list = Object.entries(raw || {}).map(function (_ref12) {
+              var _ref13 = _slicedToArray(_ref12, 2),
+                id = _ref13[0],
+                n = _ref13[1];
               return Object.assign({
                 id: id
               }, n || {});
@@ -8298,17 +8528,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               });
               showNextNotif();
             }
-            _context56.n = 5;
+            _context59.n = 5;
             break;
           case 4:
-            _context56.p = 4;
-            _t54 = _context56.v;
+            _context59.p = 4;
+            _t56 = _context59.v;
           case 5:
             notifState.polling = false;
           case 6:
-            return _context56.a(2);
+            return _context59.a(2);
         }
-      }, _callee54, null, [[2, 4]]);
+      }, _callee56, null, [[2, 4]]);
     }));
     return _loadNotifications.apply(this, arguments);
   }
@@ -9041,31 +9271,31 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _startApp.apply(this, arguments);
   }
   function _startApp() {
-    _startApp = _asyncToGenerator(_regenerator().m(function _callee55() {
-      var refresh, _t55;
-      return _regenerator().w(function (_context57) {
-        while (1) switch (_context57.p = _context57.n) {
+    _startApp = _asyncToGenerator(_regenerator().m(function _callee57() {
+      var refresh, _t57;
+      return _regenerator().w(function (_context60) {
+        while (1) switch (_context60.p = _context60.n) {
           case 0:
             if (!state.appStarted) {
-              _context57.n = 1;
+              _context60.n = 1;
               break;
             }
-            return _context57.a(2);
+            return _context60.a(2);
           case 1:
             state.appStarted = true;
             hideLogin();
             render();
-            _context57.p = 2;
-            _context57.n = 3;
+            _context60.p = 2;
+            _context60.n = 3;
             return loadChannels();
           case 3:
-            _context57.n = 5;
+            _context60.n = 5;
             break;
           case 4:
-            _context57.p = 4;
-            _t55 = _context57.v;
-            app.innerHTML = '<div class="empty-state">Falha ao carregar o catálogo.<br><small>' + esc(_t55.message) + "</small></div>";
-            return _context57.a(2);
+            _context60.p = 4;
+            _t57 = _context60.v;
+            app.innerHTML = '<div class="empty-state">Falha ao carregar o catálogo.<br><small>' + esc(_t57.message) + "</small></div>";
+            return _context60.a(2);
           case 5:
             render();
             setRoute();
@@ -9077,15 +9307,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             loadFeatured().then(refresh).catch(function () {});
             setTimeout(prefetchAllMovies, 900);
             startNotifications();
-            _context57.n = 6;
+            _context60.n = 6;
             return loadStatus();
           case 6:
             startStatusPolling();
             startHeartbeat();
           case 7:
-            return _context57.a(2);
+            return _context60.a(2);
         }
-      }, _callee55, null, [[2, 4]]);
+      }, _callee57, null, [[2, 4]]);
     }));
     return _startApp.apply(this, arguments);
   }
@@ -9093,10 +9323,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _boot.apply(this, arguments);
   }
   function _boot() {
-    _boot = _asyncToGenerator(_regenerator().m(function _callee57() {
-      var ok, _t56;
-      return _regenerator().w(function (_context59) {
-        while (1) switch (_context59.p = _context59.n) {
+    _boot = _asyncToGenerator(_regenerator().m(function _callee59() {
+      var ok, _t58;
+      return _regenerator().w(function (_context62) {
+        while (1) switch (_context62.p = _context62.n) {
           case 0:
             applyLegacyClass();
             wireTopSearch();
@@ -9112,52 +9342,52 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             checkUpdates();
             renderAuthUI();
             app.innerHTML = '<div class="empty-state">Carregando…</div>';
-            _context59.n = 1;
+            _context62.n = 1;
             return checkHttpBlockAndRedirect();
           case 1:
-            if (!_context59.v) {
-              _context59.n = 2;
+            if (!_context62.v) {
+              _context62.n = 2;
               break;
             }
-            return _context59.a(2);
+            return _context62.a(2);
           case 2:
             app.innerHTML = '<div class="empty-state">Verificando acesso…</div>';
             ok = false;
-            _context59.p = 3;
-            _context59.n = 4;
+            _context62.p = 3;
+            _context62.n = 4;
             return restoreSession();
           case 4:
-            ok = _context59.v;
-            _context59.n = 6;
+            ok = _context62.v;
+            _context62.n = 6;
             break;
           case 5:
-            _context59.p = 5;
-            _t56 = _context59.v;
+            _context62.p = 5;
+            _t58 = _context62.v;
             ok = false;
           case 6:
             if (!ok) {
-              _context59.n = 9;
+              _context62.n = 9;
               break;
             }
             hideLogin();
             if (!needsNickname(state.account)) {
-              _context59.n = 7;
+              _context62.n = 7;
               break;
             }
             app.innerHTML = "";
             showNickSetup({
               forced: true,
               onDone: function () {
-                var _onDone3 = _asyncToGenerator(_regenerator().m(function _callee56() {
-                  return _regenerator().w(function (_context58) {
-                    while (1) switch (_context58.n) {
+                var _onDone3 = _asyncToGenerator(_regenerator().m(function _callee58() {
+                  return _regenerator().w(function (_context61) {
+                    while (1) switch (_context61.n) {
                       case 0:
-                        _context58.n = 1;
+                        _context61.n = 1;
                         return startApp();
                       case 1:
-                        return _context58.a(2);
+                        return _context61.a(2);
                     }
-                  }, _callee56);
+                  }, _callee58);
                 }));
                 function onDone() {
                   return _onDone3.apply(this, arguments);
@@ -9165,27 +9395,27 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 return onDone;
               }()
             });
-            _context59.n = 8;
+            _context62.n = 8;
             break;
           case 7:
-            _context59.n = 8;
+            _context62.n = 8;
             return startApp();
           case 8:
-            _context59.n = 11;
+            _context62.n = 11;
             break;
           case 9:
             app.innerHTML = "";
             if (!state.account) {
-              _context59.n = 10;
+              _context62.n = 10;
               break;
             }
-            return _context59.a(2);
+            return _context62.a(2);
           case 10:
             if (state.restoreMsg) showLogin(state.restoreMsg);else if (savedCredentials()) showLogin("");else showEntry();
           case 11:
-            return _context59.a(2);
+            return _context62.a(2);
         }
-      }, _callee57, null, [[3, 5]]);
+      }, _callee59, null, [[3, 5]]);
     }));
     return _boot.apply(this, arguments);
   }
@@ -9211,6 +9441,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     saveDeviceNick: saveDeviceNick,
     needsNickname: needsNickname,
     maxScreensOf: maxScreensOf,
+    searchMoviesRemote: searchMoviesRemote,
+    movieKeyIndex: movieKeyIndex,
     hlsVersion: function hlsVersion() {
       return window.Hls && window.Hls.version || "";
     }
