@@ -6938,7 +6938,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     try {
       pvVideo.pause();
       pvVideo.removeAttribute("src");
-      pvVideo.load();
+      if (!isLegacyUi()) pvVideo.load();
     } catch (e) {}
     pvVideo.onerror = null;
     var tm = $("#pvTime");
@@ -6952,6 +6952,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function prewarmVod(item) {
     try {
+      if (isLegacyUi()) return;
       if (!item || !pvVideo) return;
       if (player && !player.classList.contains("hidden")) return;
       var url = warmSource(item);
@@ -6973,7 +6974,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     try {
       pvVideo.pause();
       pvVideo.removeAttribute("src");
-      pvVideo.load();
+      if (!isLegacyUi()) pvVideo.load();
     } catch (e) {}
   }
   function vodDiagType() {
@@ -7066,7 +7067,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             vod.waitStart = Date.now();
             vod.slow = false;
             startVodMedia(url, gen);
-            armVodWatchdog(gen, httpOnHttps ? 2500 : isLegacyUi() ? 12000 : 20000);
+            armVodWatchdog(gen, httpOnHttps ? 2500 : 20000);
           case 2:
             return _context50.a(2);
         }
@@ -7074,10 +7075,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }));
     return _tryVodSource.apply(this, arguments);
   }
+  function vodPlayerOpen() {
+    return !!(player && !player.classList.contains("hidden"));
+  }
   function armVodWatchdog(gen, wait) {
     clearTimeout(vod.watchdog);
     vod.watchdog = setTimeout(function () {
       if (gen !== vod.gen) return;
+      if (!vodPlayerOpen()) return;
       var v = pvVideo;
       if (v.readyState >= 2 || v.currentTime > 0.2) return;
       var elapsed = Date.now() - vod.waitStart;
@@ -7153,7 +7158,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         v.muted = true;
         v.play().catch(function () {});
       });
-      if (vod.startAt > 0 && v.readyState >= 1) {
+      if (vod.startAt > 0 && v.readyState >= 1 && !isLegacyUi()) {
         var st = vod.startAt,
           d = v.duration || 0;
         vod.startAt = 0;
@@ -7224,6 +7229,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function vodFail(gen, reason) {
     if (gen !== vod.gen) return;
+    if (!vodPlayerOpen()) return;
     diagEvent(vodDiagType(), vodDiagInfo({
       event: "error",
       url: vod.sources[vod.idx] || "",
@@ -7273,6 +7279,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function nextVodSource() {
     clearTimeout(vod.watchdog);
+    if (!vodPlayerOpen()) return;
     if (vod.idx + 1 < vod.sources.length) {
       vod.idx++;
       tryVodSource();
@@ -7304,12 +7311,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     try {
       maybeSaveProgress(true);
     } catch (e) {}
-    vod.ctx = null;
-    vod.startAt = 0;
     vod.gen++;
     clearTimeout(vod.watchdog);
     clearInterval(vod.vcTimer);
     vod.vcTimer = 0;
+    vod.ctx = null;
+    vod.startAt = 0;
+    vod.sources = [];
+    vod.idx = 0;
     destroyVodHls();
     resetVodElement();
     showLoad(false);
@@ -7656,7 +7665,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       maybeSaveProgress(false);
     });
     pvVideo.addEventListener("loadedmetadata", function () {
-      if (vod.startAt > 0) {
+      if (vod.startAt > 0 && !isLegacyUi()) {
         var st = vod.startAt,
           d = pvVideo.duration || 0;
         vod.startAt = 0;
@@ -7686,6 +7695,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       clearTimeout(vod.watchdog);
       vod.slow = false;
       showLoad(false);
+      if (vod.startAt > 0) {
+        var st = vod.startAt,
+          d = pvVideo.duration || 0;
+        vod.startAt = 0;
+        if (!d || st < d - 10) {
+          try {
+            pvVideo.currentTime = st;
+          } catch (e) {}
+        }
+      }
       diagEvent(vodDiagType(), vodDiagInfo({
         event: "playing",
         url: vod.sources[vod.idx] || "",
@@ -7700,12 +7719,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       showLoad(false);
     });
     pvVideo.addEventListener("waiting", function () {
-      if (pvVideo.readyState >= 3) return;
+      if (!vodPlayerOpen()) return;
+      if (pvVideo.readyState >= 3 || pvVideo.currentTime > 1) return;
       showLoad(true, vod.slow ? "Conexão lenta, ainda carregando…" : "Carregando…");
-      if (pvVideo.currentTime < 2 && vod.sources.length) {
-        if (!vod.waitStart) vod.waitStart = Date.now();
-        armVodWatchdog(vod.gen, 12000);
-      }
     });
     pvVideo.addEventListener("click", function () {
       showPUI(true);
