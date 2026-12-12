@@ -1202,7 +1202,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     triedResolve: false,
     triedScheme: false,
     waitStart: 0,
-    slow: false
+    slow: false,
+    vcTimer: 0,
+    noVideoSignal: false
   };
   var httpsCache = new Map();
   var tvMode = false;
@@ -3910,11 +3912,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 1:
             state.movies.allLoading = true;
             state.movies.allError = false;
+            if (!isLegacyUi()) {
+              _context31.n = 2;
+              break;
+            }
+            state.movies.all = state.movies.items.slice();
+            state.movies.allAt = Date.now();
+            state.movies.allLoading = false;
+            return _context31.a(2);
+          case 2:
             painted = false;
-            _context31.p = 2;
-            _context31.n = 3;
+            _context31.p = 3;
+            _context31.n = 4;
             return idbGet("movies_all_v1");
-          case 3:
+          case 4:
             cached = _context31.v;
             if (cached && Array.isArray(cached.rows) && cached.rows.length) {
               state.movies.all = moviesFromRows(cached.rows);
@@ -3922,21 +3933,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               painted = state.movies.all.length > 0;
               if (painted && state.route === "movies") renderCatalog("movies");
             }
-            _context31.n = 5;
+            _context31.n = 6;
             break;
-          case 4:
-            _context31.p = 4;
-            _t30 = _context31.v;
           case 5:
+            _context31.p = 5;
+            _t30 = _context31.v;
+          case 6:
             stale = !painted || Date.now() - (state.movies.allAt || 0) > 6 * 3600e3;
             if (!stale) {
-              _context31.n = 9;
+              _context31.n = 10;
               break;
             }
-            _context31.p = 6;
-            _context31.n = 7;
+            _context31.p = 7;
+            _context31.n = 8;
             return getJSON("/movies.json");
-          case 7:
+          case 8:
             raw = _context31.v;
             list = Object.entries(raw || {}).map(function (_ref1) {
               var _ref10 = _slicedToArray(_ref1, 2),
@@ -3957,19 +3968,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               t: state.movies.allAt,
               rows: movieRows(list)
             });
-            _context31.n = 9;
+            _context31.n = 10;
             break;
-          case 8:
-            _context31.p = 8;
+          case 9:
+            _context31.p = 9;
             _t31 = _context31.v;
             if (!painted) state.movies.allError = true;
-          case 9:
+          case 10:
             state.movies.allLoading = false;
             if (state.route === "movies") renderCatalog("movies");
-          case 10:
+          case 11:
             return _context31.a(2);
         }
-      }, _callee30, null, [[6, 8], [2, 4]]);
+      }, _callee30, null, [[7, 9], [3, 5]]);
     }));
     return _loadAllMovies.apply(this, arguments);
   }
@@ -5270,6 +5281,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return false;
     }
   }
+  function applyLegacyClass() {
+    try {
+      var d = document.documentElement;
+      var ua = navigator.userAgent || "";
+      var old = /(?:SAPHI|Philips|Opera TV|HbbTV|NetCast|BADA|Orsay|Viera)/i.test(ua);
+      if (!old) {
+        try {
+          old = !(window.CSS && CSS.supports && CSS.supports("display", "grid"));
+        } catch (e) {
+          old = true;
+        }
+      }
+      if (old || /[?&]legacy=1/.test(location.search)) d.classList.add("no-grid");
+    } catch (e) {}
+  }
   var LS_CODEC = "newcine.codec.v1";
   function codecMap() {
     try {
@@ -5456,7 +5482,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     live.nativeTimer = setTimeout(function () {
       if (gen === live.gen && v.readyState < 2 && v.currentTime < 0.5) fail();
-    }, 5000);
+    }, 12000);
   }
   function launchNative(url) {
     try {
@@ -5659,8 +5685,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               }, function () {
                 if (isHls) {
                   live.noVideoSignal = true;
-                  showHevcUnsupported();
-                } else nextSource();
+                  markCodec(url, "hevc");
+                }
+                if (live.idx + 1 < live.sources.length) {
+                  nextSource();
+                  return;
+                }
+                if (isHls) showHevcUnsupported();else nextSource();
               });
             }
             live.watchdog = setTimeout(function () {
@@ -6384,6 +6415,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             v = pvVideo;
             gen = ++vod.gen;
             clearTimeout(vod.watchdog);
+            clearInterval(vod.vcTimer);
+            vod.vcTimer = 0;
+            vod.noVideoSignal = false;
             v.onerror = null;
             destroyVodHls();
             url = retryUrl || vod.sources[vod.idx];
@@ -6478,10 +6512,61 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       };
       v.play().catch(function () {});
     }
+    armVodFrameProbe(gen, url);
+  }
+  function armVodFrameProbe(gen, url) {
+    clearInterval(vod.vcTimer);
+    vod.vcTimer = 0;
+    var v = pvVideo;
+    var frames = 0,
+      playSince = 0,
+      rvfc = null;
+    try {
+      if (typeof v.requestVideoFrameCallback === "function") rvfc = v.requestVideoFrameCallback.bind(v);
+    } catch (e) {}
+    if (rvfc) {
+      var _onFrame2 = function onFrame() {
+        frames++;
+        if (gen !== vod.gen) return;
+        try {
+          rvfc(_onFrame2);
+        } catch (e) {}
+      };
+      try {
+        rvfc(_onFrame2);
+      } catch (e) {}
+    }
+    vod.vcTimer = setInterval(function () {
+      if (gen !== vod.gen) {
+        clearInterval(vod.vcTimer);
+        vod.vcTimer = 0;
+        return;
+      }
+      if (frames > 0 || v.videoWidth > 0) {
+        markCodec(url, "h264");
+        clearInterval(vod.vcTimer);
+        vod.vcTimer = 0;
+        return;
+      }
+      if (v.paused || v.currentTime < 0.5) {
+        playSince = 0;
+        return;
+      }
+      if (!playSince) playSince = Date.now();
+      if (Date.now() - playSince > 3000) {
+        clearInterval(vod.vcTimer);
+        vod.vcTimer = 0;
+        vod.noVideoSignal = true;
+        markCodec(url, "hevc");
+        vodFail(gen);
+      }
+    }, 700);
   }
   function vodFail(gen) {
     if (gen !== vod.gen) return;
     clearTimeout(vod.watchdog);
+    clearInterval(vod.vcTimer);
+    vod.vcTimer = 0;
     if (vod.hls) {
       try {
         vod.hls.destroy();
@@ -6524,8 +6609,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       tryVodSource();
       return;
     }
+    var hevc = vod.noVideoSignal;
     closePlayer();
-    toast("Não foi possível tocar este vídeo. Tente outra fonte ou use o aplicativo.", "err");
+    if (hevc) toast("Este vídeo está em HEVC e a TV não exibe a imagem. Use o app NewCine (Android).", "err");else toast("Não foi possível tocar este vídeo. Tente outra fonte ou use o aplicativo.", "err");
   }
   function destroyVodHls() {
     if (vod.hls) {
@@ -6544,6 +6630,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     vod.startAt = 0;
     vod.gen++;
     clearTimeout(vod.watchdog);
+    clearInterval(vod.vcTimer);
+    vod.vcTimer = 0;
     destroyVodHls();
     try {
       pvVideo.pause();
@@ -8560,6 +8648,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return _regenerator().w(function (_context58) {
         while (1) switch (_context58.p = _context58.n) {
           case 0:
+            applyLegacyClass();
             wireTopSearch();
             wireGlobal();
             wireLogin();
