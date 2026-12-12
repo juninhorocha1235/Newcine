@@ -1206,6 +1206,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     vcTimer: 0,
     noVideoSignal: false
   };
+  var vodWarm = {
+    url: ""
+  };
   var httpsCache = new Map();
   var tvMode = false;
   var padLast = null;
@@ -5376,10 +5379,33 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function preferNativeHls(v) {
     try {
       if (window.NCDevice && typeof NCDevice.playNative === "function") return false;
+      if (window.Hls && window.Hls.isSupported()) return false;
       return !!v.canPlayType("application/vnd.apple.mpegurl");
     } catch (e) {
       return false;
     }
+  }
+  function hlsLevelCodec(level) {
+    if (!level) return "";
+    return String(level.videoCodec || level.codecSet || level.attrs && level.attrs.CODECS || "");
+  }
+  function hlsLevelIsHevc(level) {
+    return /(^|[,\s])(hvc1|hev1)/i.test(hlsLevelCodec(level));
+  }
+  function hlsLevelIsH264(level) {
+    return /(^|[,\s])avc[13]/i.test(hlsLevelCodec(level));
+  }
+  function pickH264Level(hls) {
+    try {
+      var levels = hls.levels || [];
+      if (!levels.length) return;
+      if (levels.every(hlsLevelIsHevc)) return;
+      var i = levels.findIndex(hlsLevelIsH264);
+      if (i >= 0 && levels.some(hlsLevelIsHevc)) {
+        hls.currentLevel = i;
+        hls.loadLevel = i;
+      }
+    } catch (e) {}
   }
   function armFrameProbe(v, gen, url, onNoVideo) {
     clearInterval(live.vcTimer);
@@ -5536,6 +5562,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
       if (gen !== live.gen) return;
+      try {
+        var levels = hls.levels || [];
+        if (levels.length && levels.every(hlsLevelIsHevc)) {
+          markCodec(url, "hevc");
+          live.noVideoSignal = true;
+          toNative();
+          return;
+        }
+        pickH264Level(hls);
+      } catch (e) {}
       playSafe(v);
       armFrameProbe(v, gen, url, function () {
         if (gen !== live.gen) return;
@@ -5982,6 +6018,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             });
             if (inMaratona(type, item)) $("#dMar").classList.add("on");
             if (tvMode) maybeAutoFocus(resume ? "#dResume" : "#dPlay");
+            if (type === "movie") prewarmVod(item);
             body = $("#dBody");
             if (isSeries) body.innerHTML = '<div class="eps-empty">Carregando episódios…</div>';
             tmdb = item.tmdb || "";
@@ -6196,6 +6233,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 return '<button class="ep-btn" data-s="' + e.s + '" data-e="' + e.e + '" data-v="' + esc(e.versao || "") + '">' + '<span class="n">E' + String(e.e).padStart(2, "0") + "</span>" + '<span class="t"><b>Episódio ' + e.e + "</b><span>" + esc(e.versaoLabel || e.versao || "dub") + "</span></span></button>";
               }).join("");
               bindEpisodeButtons();
+              if (seasons[s] && seasons[s][0]) {
+                var warmEp = seasons[s][0];
+                var rec = getContinue("series", state.dstate.item.id);
+                if (rec && Number(rec.season || 1) === Number(s)) {
+                  warmEp = seasons[s].find(function (x) {
+                    return x.e === Number(rec.episode);
+                  }) || warmEp;
+                }
+                prewarmVod(warmEp);
+              }
             };
             drawSeason(first);
             $$("#seasonTabs button").forEach(function (b) {
@@ -6217,7 +6264,23 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function bindEpisodeButtons() {
     $$("#epsGrid .ep-btn").forEach(function (b) {
-      return b.addEventListener("click", function () {
+      var findEp = function findEp() {
+        var ds = state.dstate;
+        if (!ds) return null;
+        var s = Number(b.dataset.s),
+          e = Number(b.dataset.e),
+          v = b.dataset.v || "";
+        return ds.eps.find(function (x) {
+          return x.s === s && x.e === e && String(x.versao || "") === v;
+        }) || ds.eps.find(function (x) {
+          return x.s === s && x.e === e;
+        }) || null;
+      };
+      b.addEventListener("focus", function () {
+        var ep = findEp();
+        if (ep) prewarmVod(ep);
+      });
+      b.addEventListener("click", function () {
         var ds = state.dstate;
         if (!ds) return;
         var s = Number(b.dataset.s),
@@ -6359,6 +6422,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     detail.classList.add("hidden");
     detailBody.innerHTML = "";
     state.dstate = null;
+    clearVodWarm();
     scheduleScopeFocus(80);
   }
   function vodSources(item) {
@@ -6378,6 +6442,38 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }).map(function (x) {
       return x.u;
     });
+  }
+  function warmSource(item) {
+    var srcs = vodSources(item);
+    return srcs.find(function (u) {
+      return /^https:\/\//i.test(u) && /\.(mp4|m4v|mov|webm|mkv|ogv|ogg)(\?|#|$)/i.test(u);
+    }) || "";
+  }
+  function prewarmVod(item) {
+    try {
+      if (!item || !pvVideo) return;
+      if (player && !player.classList.contains("hidden")) return;
+      var url = warmSource(item);
+      if (!url) return;
+      if (vodWarm.url === url) return;
+      vodWarm.url = url;
+      pvVideo.preload = "metadata";
+      pvVideo.pause();
+      pvVideo.src = url;
+      try {
+        pvVideo.load();
+      } catch (e) {}
+    } catch (e) {}
+  }
+  function clearVodWarm() {
+    if (!vodWarm.url) return;
+    if (player && !player.classList.contains("hidden")) return;
+    vodWarm.url = "";
+    try {
+      pvVideo.pause();
+      pvVideo.removeAttribute("src");
+      pvVideo.load();
+    } catch (e) {}
   }
   function openPlayer(item, meta) {
     var srcs = vodSources(item);
@@ -6506,11 +6602,24 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       hls.attachMedia(v);
     } else {
-      v.src = url;
+      var reuse = vodWarm.url === url && !v.error;
+      vodWarm.url = "";
+      if (!reuse) v.src = url;
+      v.preload = "auto";
       v.onerror = function () {
         if (gen === vod.gen) vodFail(gen);
       };
       v.play().catch(function () {});
+      if (vod.startAt > 0 && v.readyState >= 1) {
+        var st = vod.startAt,
+          d = v.duration || 0;
+        vod.startAt = 0;
+        if (!d || st < d - 10) {
+          try {
+            v.currentTime = st;
+          } catch (e) {}
+        }
+      }
     }
     armVodFrameProbe(gen, url);
   }
@@ -8752,7 +8861,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     loginAccount: loginAccount,
     accountInfo: accountInfo,
     readDeviceInfo: readDeviceInfo,
+    openDetail: openDetail,
     openPlayer: openPlayer,
+    prewarmVod: prewarmVod,
     blocksHttp: blocksHttp,
     resolveHttps: resolveHttps,
     checkHttpBlockAndRedirect: checkHttpBlockAndRedirect,
