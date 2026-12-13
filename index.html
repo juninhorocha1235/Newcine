@@ -1208,6 +1208,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     watchdog: 0,
     ctx: null,
     startAt: 0,
+    resumeAt: 0,
+    resumeTries: 0,
+    seeking: false,
+    seekTimer: 0,
     attemptAt: 0,
     manifestAt: 0,
     lastSave: 0
@@ -7137,6 +7141,81 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       episode: c.episode || 0
     }, extra || {});
   }
+  function clearVodSeekTimer() {
+    if (vod.seekTimer) {
+      clearTimeout(vod.seekTimer);
+      vod.seekTimer = 0;
+    }
+    vod.seeking = false;
+  }
+  function vodResumePos(pos) {
+    pos = Math.max(0, Math.floor(Number(pos) || 0));
+    return pos >= 25 ? pos - 20 : pos;
+  }
+  function vodRecoverResume() {
+    if (!player || player.classList.contains("hidden")) return false;
+    if (!(vod.resumeAt > 0) || vod.resumeTries >= 1) return false;
+    vod.resumeTries++;
+    vod.startAt = 0;
+    vod.resumeAt = 0;
+    vod.seeking = false;
+    clearTimeout(vod.watchdog);
+    clearVodSeekTimer();
+    diagEvent(vodDiagType(), vodDiagInfo({
+      event: "resume",
+      note: "fallback-inicio",
+      url: vod.sources[vod.idx] || "",
+      protocol: diagProtocol(vod.sources[vod.idx] || ""),
+      srcIndex: vod.idx + 1,
+      srcTotal: vod.sources.length
+    }));
+    tryVodSource();
+    return true;
+  }
+  function applyVodResume(v) {
+    var st = vod.startAt;
+    if (!(st > 0) || !v) return;
+    var cur = v.currentTime || 0;
+    if (Math.abs(cur - st) < 8) {
+      vod.startAt = 0;
+      return;
+    }
+    vod.startAt = 0;
+    var d = v.duration || 0;
+    if (d && st >= d - 10) return;
+    function doSeek() {
+      vod.seeking = true;
+      try {
+        v.currentTime = st;
+      } catch (e) {
+        vod.seeking = false;
+        vodRecoverResume();
+        return;
+      }
+      vod.seekTimer = setTimeout(function () {
+        vod.seeking = false;
+      }, 2500);
+    }
+    if (!isLegacyUi()) {
+      doSeek();
+      return;
+    }
+    var tries = 0;
+    function waitSeek() {
+      if (!player || player.classList.contains("hidden")) return;
+      tries++;
+      var ready = false;
+      try {
+        ready = v.readyState >= 1 && v.duration > 0;
+      } catch (e) {}
+      if (ready || tries >= 12) {
+        doSeek();
+        return;
+      }
+      vod.seekTimer = setTimeout(waitSeek, 300);
+    }
+    vod.seekTimer = setTimeout(waitSeek, 500);
+  }
   function openPlayer(item, meta) {
     var srcs = vodSources(item);
     if (!srcs.length) {
@@ -7153,8 +7232,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     vod.sources = srcs;
     vod.idx = 0;
     vod.ctx = meta && meta.ctx || null;
-    vod.startAt = Math.max(0, Number(meta && meta.startAt) || 0);
+    vod.resumeAt = Math.max(0, Number(meta && meta.startAt) || 0);
+    vod.resumeTries = 0;
+    vod.startAt = vodResumePos(vod.resumeAt);
     vod.lastSave = 0;
+    clearVodSeekTimer();
     $("#pvTitle").textContent = meta && meta.title || item.name || "—";
     $("#pvSub").textContent = meta && meta.sub || item.group || "";
     player.classList.remove("hidden");
@@ -7166,6 +7248,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     showLoad(true);
     diagEvent(vodDiagType(), vodDiagInfo({
       event: vod.startAt > 0 ? "resume" : "play",
+      note: vod.startAt > 0 ? "pos-" + (vod.resumeAt - vod.startAt) : "",
       url: srcs[0] || "",
       protocol: diagProtocol(srcs[0] || ""),
       srcIndex: 1,
@@ -7190,6 +7273,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             clearTimeout(vod.watchdog);
             v.onerror = null;
             destroyVodHls();
+            clearVodSeekTimer();
             url = vod.sources[vod.idx];
             if (url) {
               _context50.n = 1;
@@ -7307,7 +7391,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               });
               hls.attachMedia(v);
             } else {
-              v.src = url;
+              var playUrl = url;
+              if (vod.startAt > 0 && playUrl.indexOf("#") < 0) {
+                playUrl += "#t=" + Math.floor(vod.startAt);
+              }
+              v.src = playUrl;
               v.onerror = function () {
                 if (gen === vod.gen) nextVodSource();
               };
@@ -7322,7 +7410,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function nextVodSource() {
     clearTimeout(vod.watchdog);
+    clearVodSeekTimer();
     if (!player || player.classList.contains("hidden")) return;
+    if (vodRecoverResume()) return;
     if (vod.idx + 1 < vod.sources.length) {
       vod.idx++;
       tryVodSource();
@@ -7363,6 +7453,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     } catch (e) {}
     vod.gen++;
     clearTimeout(vod.watchdog);
+    clearVodSeekTimer();
     destroyVodHls();
     try {
       pvVideo.pause();
@@ -7382,6 +7473,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (seek) seek.value = "0";
     vod.ctx = null;
     vod.startAt = 0;
+    vod.resumeAt = 0;
+    vod.resumeTries = 0;
+    vod.seeking = false;
     showLoad(false);
     player.classList.add("hidden");
     document.body.classList.remove("player-open");
@@ -7743,16 +7837,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     pvVideo.addEventListener("playing", function () {
       clearTimeout(vod.watchdog);
       showLoad(false);
-      if (vod.startAt > 0) {
-        var st = vod.startAt,
-          d = pvVideo.duration || 0;
-        vod.startAt = 0;
-        if (!d || st < d - 10) {
-          try {
-            pvVideo.currentTime = st;
-          } catch (e) {}
-        }
-      }
+      applyVodResume(pvVideo);
       diagEvent(vodDiagType(), vodDiagInfo({
         event: "playing",
         url: vod.sources[vod.idx] || "",
@@ -7766,6 +7851,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     pvVideo.addEventListener("canplay", function () {
       clearTimeout(vod.watchdog);
       showLoad(false);
+      applyVodResume(pvVideo);
+    });
+    pvVideo.addEventListener("seeked", function () {
+      vod.seeking = false;
+      clearTimeout(vod.seekTimer);
+      vod.seekTimer = 0;
     });
     pvVideo.addEventListener("waiting", function () {
       if (!pvVideo.paused) showLoad(true);
