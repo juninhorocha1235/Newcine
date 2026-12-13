@@ -1834,7 +1834,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     diag.loaded = false;
     diag.events = [];
     diag.chain = getJSON(path).then(function (d) {
-      diag.events = d && Array.isArray(d.events) ? d.events.slice(0, 80) : [];
+      diag.events = d && Array.isArray(d.events) ? d.events.slice(0, 120) : [];
       diag.loaded = true;
     }).catch(function () {
       diag.loaded = true;
@@ -1859,8 +1859,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         type: type
       }, info || {});
       rec.url = String(rec.url || "").slice(0, 500);
-      var k = type + "|" + (rec.id || rec.name || "") + "|" + (rec.event || "") + "|" + (rec.url || "") + "|" + (rec.codec || "");
-      var wait = rec.event === "error" || rec.event === "failed" ? 12000 : 30000;
+      rec.query = String(rec.query || "").slice(0, 80);
+      rec.note = String(rec.note || "").slice(0, 160);
+      var k = type + "|" + (rec.id || rec.name || "") + "|" + (rec.event || "") + "|" + (rec.url || "") + "|" + (rec.codec || "") + "|" + (rec.query || "");
+      var act = /^(nav|open|play|resume|pause|seek|mute|unmute|close|search|channel|group|expand|collapse|fav|login|maratona|offline|leave)$/.test(rec.event);
+      var wait = rec.event === "error" || rec.event === "failed" ? 12000 : act ? 1200 : 30000;
       if (diag.last[k] && now - diag.last[k] < wait) return;
       diag.last[k] = now;
       rec.device = state.device && state.device.deviceId || "";
@@ -1870,7 +1873,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       diag.chain = diag.chain.then(function () {
         if (!diagAllowed() || !diag.path || diag.path !== path) return;
         diag.events.unshift(rec);
-        diag.events = diag.events.slice(0, 80);
+        diag.events = diag.events.slice(0, 120);
         return putJSON(path, {
           enabled: true,
           account: String(state.account.code || ""),
@@ -1884,6 +1887,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         });
       }).catch(function () {});
     } catch (e) {}
+  }
+  function diagRouteType() {
+    var r = state.route;
+    if (r === "live") return "live";
+    if (r === "series") return "series";
+    if (r === "movies") return "movie";
+    return "app";
+  }
+  function diagAct(event, extra) {
+    extra = extra || {};
+    var type = extra.type || diagRouteType();
+    var info = Object.assign({}, extra);
+    delete info.type;
+    info.event = event;
+    diagEvent(type, info);
   }
   function agoShort(ms) {
     var t = Number(ms) || 0;
@@ -2813,6 +2831,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 13:
             state.account = a;
             state.restoreMsg = "";
+            diagAct("login", {
+              type: "app",
+              name: a.name || "",
+              id: String(a.code || code || "")
+            });
             saveSession(code);
             saveCredentials(code, pin);
             renderAuthUI();
@@ -4783,6 +4806,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       toast("Adicionado à Maratona");
     }
+    diagAct("maratona", {
+      type: type === "series" ? "series" : "movie",
+      name: item.name || "",
+      id: item.id || "",
+      note: idx >= 0 ? "removeu" : "adicionou"
+    });
     setMaratona(list);
     return idx < 0;
   }
@@ -4860,6 +4889,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     overlayGuard = 0;
     skipPop = 0;
     state.route = parseHash();
+    diagAct("nav", {
+      type: diagRouteType(),
+      name: state.route || "home"
+    });
     state.query = "";
     var ts = $("#topSearch");
     if (ts) ts.value = "";
@@ -5400,10 +5433,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function bindLive() {
     var search = $("#liveSearch");
-    if (search) search.addEventListener("input", function () {
-      state.query = search.value;
-      renderChannelList();
-    });
+    if (search) {
+      var logLiveSearch = debounce(function () {
+        var q = String(state.query || "").trim();
+        if (q.length >= 2) diagAct("search", {
+          type: "live",
+          query: q,
+          name: q
+        });
+      }, 1000);
+      search.addEventListener("input", function () {
+        state.query = search.value;
+        renderChannelList();
+        logLiveSearch();
+      });
+    }
     var catPrev = $("#catPrev"),
       catNext = $("#catNext");
     var setGroup = function setGroup(dir) {
@@ -5414,6 +5458,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       state.liveGroup = gs[i];
       var lbl = $("#catLabel");
       if (lbl) lbl.textContent = state.liveGroup;
+      diagAct("group", {
+        type: "live",
+        name: state.liveGroup || ""
+      });
       renderChannelList();
       if (tvMode) {
         var b = dir > 0 ? catNext : catPrev;
@@ -5508,6 +5556,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (lfav) lfav.addEventListener("click", function () {
       if (state.currentChannel) {
         var on = toggleFav(state.currentChannel.id);
+        diagAct("fav", {
+          type: "live",
+          name: liveName(),
+          id: liveId(),
+          note: on ? "on" : "off"
+        });
         toast(on ? "Canal adicionado aos favoritos." : "Canal removido dos favoritos.", "ok");
       }
     });
@@ -5516,12 +5570,22 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       lf = $("#lFull"),
       lx = $("#lExit");
     if (lp) lp.addEventListener("click", function () {
+      diagAct(v.paused ? "play" : "pause", {
+        type: "live",
+        name: liveName(),
+        id: liveId()
+      });
       if (v.paused) v.play().catch(function () {});else v.pause();
     });
     if (lm) lm.addEventListener("click", function () {
       v.muted = !v.muted;
       live.userMuted = v.muted;
       syncLiveMute();
+      diagAct(v.muted ? "mute" : "unmute", {
+        type: "live",
+        name: liveName(),
+        id: liveId()
+      });
     });
     if (lf) lf.addEventListener("click", function () {
       if (live.expanded) exitLiveExpand();else enterLiveExpand();
@@ -5602,6 +5666,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function enterLiveExpand() {
     if (live.expanded) return;
     live.expanded = true;
+    diagAct("expand", {
+      type: "live",
+      name: liveName(),
+      id: liveId()
+    });
     syncLiveFull();
     var v = live.video;
     if (v && v.muted && !live.userMuted) {
@@ -5619,6 +5688,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function exitLiveExpand() {
     if (!live.expanded) return false;
     live.expanded = false;
+    diagAct("collapse", {
+      type: "live",
+      name: liveName(),
+      id: liveId()
+    });
     clearTimeout(live.uiTimer);
     syncLiveFull();
     var lui = $("#lui"),
@@ -5688,10 +5762,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function startChannel(c, silent) {
     if (c.online === false) {
+      diagAct("offline", {
+        type: "live",
+        name: c.name || "",
+        id: c.id || ""
+      });
       requestChannelRecheck(c, "click-offline");
       selectOffline(c, true);
       return;
     }
+    diagAct("channel", {
+      type: "live",
+      name: c.name || "",
+      id: c.id || ""
+    });
     loadNotifications();
     live.userMuted = false;
     if (live.video) {
@@ -6586,6 +6670,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             _context46.n = 2;
             return ensureMovieFull(item);
           case 2:
+            diagAct("open", {
+              type: type === "series" ? "series" : "movie",
+              name: item.name || "",
+              id: item.id || ""
+            });
             wasOpen = detail && !detail.classList.contains("hidden");
             state.dstate = {
               type: type,
@@ -7014,6 +7103,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function closeDetail() {
     if (!detail || detail.classList.contains("hidden")) return;
+    var ds = state.dstate;
+    if (ds && ds.item) diagAct("close", {
+      type: ds.type === "series" ? "series" : "movie",
+      name: ds.item.name || "",
+      id: ds.item.id || "",
+      note: "detalhe"
+    });
     detail.classList.add("hidden");
     detailBody.innerHTML = "";
     state.dstate = null;
@@ -7068,6 +7164,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     document.documentElement.classList.add("player-open");
     showPUI(true);
     showLoad(true);
+    diagEvent(vodDiagType(), vodDiagInfo({
+      event: vod.startAt > 0 ? "resume" : "play",
+      url: srcs[0] || "",
+      protocol: diagProtocol(srcs[0] || ""),
+      srcIndex: 1,
+      srcTotal: srcs.length
+    }));
     tryVodSource();
     scheduleHide();
   }
@@ -7247,6 +7350,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function closePlayer() {
     if (!player || player.classList.contains("hidden")) return;
+    try {
+      diagEvent(vodDiagType(), vodDiagInfo({
+        event: "close",
+        url: vod.sources[vod.idx] || "",
+        protocol: diagProtocol(vod.sources[vod.idx] || ""),
+        srcIndex: vod.idx + 1
+      }));
+    } catch (e) {}
     try {
       maybeSaveProgress(true);
     } catch (e) {}
@@ -7698,19 +7809,34 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     $("#pvBack").addEventListener("click", requestClosePlayer);
     $("#pvBig").addEventListener("click", function () {
+      diagEvent(vodDiagType(), vodDiagInfo({
+        event: pvVideo.paused ? "play" : "pause"
+      }));
       if (pvVideo.paused) pvVideo.play().catch(function () {});else pvVideo.pause();
     });
     $("#pvPlay").addEventListener("click", function () {
+      diagEvent(vodDiagType(), vodDiagInfo({
+        event: pvVideo.paused ? "play" : "pause"
+      }));
       if (pvVideo.paused) pvVideo.play().catch(function () {});else pvVideo.pause();
     });
     var seek = $("#pvSeek");
     seek.addEventListener("input", function () {
       var d = pvVideo.duration || 0;
-      if (d) pvVideo.currentTime = Number(seek.value) / 1000 * d;
+      if (d) {
+        pvVideo.currentTime = Number(seek.value) / 1000 * d;
+        diagEvent(vodDiagType(), vodDiagInfo({
+          event: "seek",
+          note: fmtTime(pvVideo.currentTime)
+        }));
+      }
     });
     $("#pvMute").addEventListener("click", function () {
       pvVideo.muted = !pvVideo.muted;
       syncPVMute();
+      diagEvent(vodDiagType(), vodDiagInfo({
+        event: pvVideo.muted ? "mute" : "unmute"
+      }));
     });
     $("#pvVol").addEventListener("input", function (e) {
       pvVideo.volume = Number(e.target.value);
@@ -8330,6 +8456,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (!input) return;
     var apply = function apply() {
       state.query = input.value.trim();
+      if (state.query) diagAct("search", {
+        query: state.query,
+        name: state.query
+      });
       if (state.route === "live") renderChannelList();else if (state.route) render();
     };
     input.addEventListener("input", debounce(apply, 1000));
