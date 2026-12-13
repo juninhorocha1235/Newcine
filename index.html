@@ -5703,9 +5703,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (legacy) {
       cfg.enableWorker = false;
       cfg.startLevel = 0;
-      cfg.maxBufferLength = isLive ? 18 : 24;
-      cfg.maxMaxBufferLength = isLive ? 36 : 48;
-      cfg.maxBufferSize = 30 * 1000 * 1000;
+      cfg.backBufferLength = 10;
+      cfg.maxBufferLength = 12;
+      cfg.maxMaxBufferLength = 20;
+      cfg.maxBufferSize = 12 * 1000 * 1000;
       cfg.fragLoadingTimeOut = 18000;
     }
     if (isLive) {
@@ -6058,57 +6059,70 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             live.nativeTried = false;
             live.noVideoSignal = false;
             destroyHls();
+            if (!isLegacyUi()) {
+              _context44.n = 3;
+              break;
+            }
+            _context44.n = 2;
+            return saphiPause(280);
+          case 2:
+            if (!(gen !== live.gen)) {
+              _context44.n = 3;
+              break;
+            }
+            return _context44.a(2);
+          case 3:
             url = live.sources[live.idx];
             if (url) {
-              _context44.n = 2;
+              _context44.n = 4;
               break;
             }
             showOverlay(false);
             return _context44.a(2);
-          case 2:
+          case 4:
             if (!(blocksHttp() && /^http:\/\//i.test(url))) {
-              _context44.n = 9;
+              _context44.n = 11;
               break;
             }
             showOverlay(true);
-            _context44.n = 3;
+            _context44.n = 5;
             return resolveHttps(url);
-          case 3:
+          case 5:
             resolved = _context44.v;
             if (!(gen !== live.gen)) {
-              _context44.n = 4;
+              _context44.n = 6;
               break;
             }
             return _context44.a(2);
-          case 4:
-            if (!resolved) {
-              _context44.n = 5;
-              break;
-            }
-            url = resolved;
-            _context44.n = 9;
-            break;
-          case 5:
-            _context44.n = 6;
-            return checkHttpBlockAndRedirect(true);
           case 6:
-            if (!_context44.v) {
+            if (!resolved) {
               _context44.n = 7;
               break;
             }
-            return _context44.a(2);
+            url = resolved;
+            _context44.n = 11;
+            break;
           case 7:
+            _context44.n = 8;
+            return checkHttpBlockAndRedirect(true);
+          case 8:
+            if (!_context44.v) {
+              _context44.n = 9;
+              break;
+            }
+            return _context44.a(2);
+          case 9:
             if (!(live.idx + 1 < live.sources.length)) {
-              _context44.n = 8;
+              _context44.n = 10;
               break;
             }
             live.idx++;
             return _context44.a(2, trySource());
-          case 8:
+          case 10:
             showOverlay(false);
             toast("Fonte HTTP bloqueada em página HTTPS. Use o aplicativo.", "err");
             return _context44.a(2);
-          case 9:
+          case 11:
             showOverlay(true);
             isMpd = /\.mpd(\?|#|$)/i.test(url);
             isProgressive = /\.(mp4|m4v|mov|webm|mkv|ogv|ogg)(\?|#|$)/i.test(url);
@@ -6211,7 +6225,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               }
               if (live.noVideoSignal) showHevcUnsupported();else nextSource();
             }, 12000);
-          case 10:
+          case 12:
             return _context44.a(2);
         }
       }, _callee42);
@@ -6925,6 +6939,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     tryVodSource();
     scheduleHide();
   }
+  function saphiPause(ms) {
+    return new Promise(function (res) {
+      return setTimeout(res, ms || 280);
+    });
+  }
   function tryVodSource() {
     return _tryVodSource.apply(this, arguments);
   }
@@ -6939,15 +6958,35 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             clearTimeout(vod.watchdog);
             v.onerror = null;
             destroyVodHls();
+            try {
+              v.pause();
+            } catch (e) {}
+            try {
+              v.removeAttribute("src");
+              v.load();
+            } catch (e) {}
+            if (!isLegacyUi()) {
+              _context50.n = 2;
+              break;
+            }
+            _context50.n = 1;
+            return saphiPause(280);
+          case 1:
+            if (!(gen !== vod.gen)) {
+              _context50.n = 2;
+              break;
+            }
+            return _context50.a(2);
+          case 2:
             url = vod.sources[vod.idx];
             if (url) {
-              _context50.n = 1;
+              _context50.n = 3;
               break;
             }
             closePlayer();
             toast("Não foi possível tocar este vídeo.", "err");
             return _context50.a(2);
-          case 1:
+          case 3:
             showLoad(true, vod.idx > 0 ? "Tentando outra fonte…" : "Carregando…");
             n = vod.sources.length;
             proto = /\.mpd(\?|#|$)/i.test(url) ? "dash" : /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url) || /\.txt(\?|#|$)/i.test(url) ? "hls" : "mp4";
@@ -6960,34 +6999,34 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               srcTotal: n
             }));
             if (!(blocksHttp() && /^http:\/\//i.test(url))) {
-              _context50.n = 6;
+              _context50.n = 8;
               break;
             }
-            _context50.n = 2;
+            _context50.n = 4;
             return resolveHttps(url);
-          case 2:
+          case 4:
             resolved = _context50.v;
             if (!(gen !== vod.gen)) {
-              _context50.n = 3;
+              _context50.n = 5;
               break;
             }
             return _context50.a(2);
-          case 3:
+          case 5:
             if (!resolved) {
-              _context50.n = 4;
+              _context50.n = 6;
               break;
             }
             url = resolved;
-            _context50.n = 6;
+            _context50.n = 8;
             break;
-          case 4:
+          case 6:
             if (!(vod.idx + 1 < vod.sources.length)) {
-              _context50.n = 5;
+              _context50.n = 7;
               break;
             }
             vod.idx++;
             return _context50.a(2, tryVodSource());
-          case 5:
+          case 7:
             diagEvent(vodDiagType(), vodDiagInfo({
               event: "failed",
               url: url,
@@ -6999,15 +7038,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             closePlayer();
             toast("Fonte HTTP bloqueada em página HTTPS. Use o aplicativo.", "err");
             return _context50.a(2);
-          case 6:
+          case 8:
             vod.watchdog = setTimeout(function () {
               if (gen === vod.gen && v.readyState < 2) nextVodSource();
             }, 20000);
             isHls = /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url);
             if (isHls && window.Hls && window.Hls.isSupported()) {
-              hls = new window.Hls({
-                enableWorker: !isLegacyUi()
-              });
+              hls = new window.Hls(hlsTuned(false));
               vod.hls = hls;
               hls.on(window.Hls.Events.MEDIA_ATTACHED, function () {
                 if (gen === vod.gen) {
@@ -7030,7 +7067,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               };
               v.play().catch(function () {});
             }
-          case 7:
+          case 9:
             return _context50.a(2);
         }
       }, _callee47);
