@@ -1202,16 +1202,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     watchdog: 0,
     ctx: null,
     startAt: 0,
-    lastSave: 0,
-    triedResolve: false,
-    triedScheme: false,
-    waitStart: 0,
-    slow: false,
-    vcTimer: 0,
-    noVideoSignal: false
-  };
-  var vodWarm = {
-    url: ""
+    lastSave: 0
   };
   var httpsCache = new Map();
   var tvMode = false;
@@ -4260,7 +4251,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                   }
                 }, _callee32, null, [[0, 3]]);
               }));
-              return function (_x41) {
+              return function (_x40) {
                 return _ref11.apply(this, arguments);
               };
             }()));
@@ -6491,7 +6482,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             });
             if (inMaratona(type, item)) $("#dMar").classList.add("on");
             if (tvMode) maybeAutoFocus(resume ? "#dResume" : "#dPlay");
-            if (type === "movie") prewarmVod(item);
             body = $("#dBody");
             if (isSeries) body.innerHTML = '<div class="eps-empty">Carregando episódios…</div>';
             tmdb = item.tmdb || "";
@@ -6706,16 +6696,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 return '<button class="ep-btn" data-s="' + e.s + '" data-e="' + e.e + '" data-v="' + esc(e.versao || "") + '">' + '<span class="n">E' + String(e.e).padStart(2, "0") + "</span>" + '<span class="t"><b>Episódio ' + e.e + "</b><span>" + esc(e.versaoLabel || e.versao || "dub") + "</span></span></button>";
               }).join("");
               bindEpisodeButtons();
-              if (seasons[s] && seasons[s][0]) {
-                var warmEp = seasons[s][0];
-                var rec = getContinue("series", state.dstate.item.id);
-                if (rec && Number(rec.season || 1) === Number(s)) {
-                  warmEp = seasons[s].find(function (x) {
-                    return x.e === Number(rec.episode);
-                  }) || warmEp;
-                }
-                prewarmVod(warmEp);
-              }
             };
             drawSeason(first);
             $$("#seasonTabs button").forEach(function (b) {
@@ -6749,10 +6729,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           return x.s === s && x.e === e;
         }) || null;
       };
-      b.addEventListener("focus", function () {
-        var ep = findEp();
-        if (ep) prewarmVod(ep);
-      });
       b.addEventListener("click", function () {
         var ds = state.dstate;
         if (!ds) return;
@@ -6895,88 +6871,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     detail.classList.add("hidden");
     detailBody.innerHTML = "";
     state.dstate = null;
-    clearVodWarm();
     scheduleScopeFocus(80);
-  }
-  function httpsTwin(u) {
-    u = String(u || "");
-    if (!/^http:\/\//i.test(u)) return "";
-    return u.replace(/^http:\/\//i, "https://").replace(/:80(?=\/|$)/, "");
   }
   function vodSources(item) {
     var urls = [item.url].concat((item.fontes || []).map(function (f) {
       return f.url;
     })).filter(Boolean);
-    var list = Array.from(new Set(urls)).filter(function (u) {
+    return Array.from(new Set(urls)).filter(function (u) {
       return !/\.mpd(\?|#|$)/i.test(u);
     });
-    var extra = [];
-    list.forEach(function (u) {
-      var h = httpsTwin(u);
-      if (h && h !== u && extra.indexOf(h) < 0 && list.indexOf(h) < 0) extra.push(h);
-    });
-    list = extra.concat(list);
-    return list.map(function (u, i) {
-      return {
-        u: u,
-        i: i
-      };
-    }).sort(function (a, b) {
-      return (/^https:/i.test(a.u) ? 0 : 1) - (/^https:/i.test(b.u) ? 0 : 1) || a.i - b.i;
-    }).map(function (x) {
-      return x.u;
-    });
   }
-  function warmSource(item) {
-    var srcs = vodSources(item);
-    return srcs.find(function (u) {
-      return /^https:\/\//i.test(u) && /\.(mp4|m4v|mov|webm|mkv|ogv|ogg)(\?|#|$)/i.test(u);
-    }) || "";
-  }
-  function resetVodElement() {
-    vodWarm.url = "";
-    try {
-      pvVideo.pause();
-      pvVideo.removeAttribute("src");
-      if (!isLegacyUi()) pvVideo.load();
-    } catch (e) {}
-    pvVideo.onerror = null;
-    var tm = $("#pvTime");
-    if (tm) tm.textContent = "00:00 / 00:00";
-    var fill = $("#pvFill");
-    if (fill) fill.style.width = "0%";
-    var buf = $("#pvBuf");
-    if (buf) buf.style.width = "0%";
-    var seek = $("#pvSeek");
-    if (seek) seek.value = "0";
-  }
-  function prewarmVod(item) {
-    try {
-      if (isLegacyUi()) return;
-      if (!item || !pvVideo) return;
-      if (player && !player.classList.contains("hidden")) return;
-      var url = warmSource(item);
-      if (!url) return;
-      if (vodWarm.url === url) return;
-      vodWarm.url = url;
-      pvVideo.preload = "metadata";
-      pvVideo.pause();
-      pvVideo.src = url;
-      try {
-        pvVideo.load();
-      } catch (e) {}
-    } catch (e) {}
-  }
-  function clearVodWarm() {
-    if (!vodWarm.url) return;
-    if (player && !player.classList.contains("hidden")) return;
-    vodWarm.url = "";
-    try {
-      pvVideo.pause();
-      pvVideo.removeAttribute("src");
-      if (!isLegacyUi()) pvVideo.load();
-    } catch (e) {}
-  }
+  function prewarmVod() {}
   function vodDiagType() {
     var c = vod.ctx || {};
     return c.type === "series" ? "series" : "movie";
@@ -7003,8 +6908,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       destroyHls();
     }
     var wasOpen = player && !player.classList.contains("hidden");
-    var keepWarm = vodWarm.url && srcs.indexOf(vodWarm.url) >= 0;
-    if (!keepWarm) resetVodElement();
     vod.sources = srcs;
     vod.idx = 0;
     vod.ctx = meta && meta.ctx || null;
@@ -7022,28 +6925,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     tryVodSource();
     scheduleHide();
   }
-  function tryVodSource(_x36) {
+  function tryVodSource() {
     return _tryVodSource.apply(this, arguments);
   }
   function _tryVodSource() {
-    _tryVodSource = _asyncToGenerator(_regenerator().m(function _callee47(retryUrl) {
-      var v, gen, url, n, httpOnHttps, proto;
+    _tryVodSource = _asyncToGenerator(_regenerator().m(function _callee47() {
+      var v, gen, url, n, proto, resolved, isHls, hls;
       return _regenerator().w(function (_context50) {
         while (1) switch (_context50.n) {
           case 0:
             v = pvVideo;
             gen = ++vod.gen;
             clearTimeout(vod.watchdog);
-            clearInterval(vod.vcTimer);
-            vod.vcTimer = 0;
-            vod.noVideoSignal = false;
             v.onerror = null;
             destroyVodHls();
-            url = retryUrl || vod.sources[vod.idx];
-            if (!retryUrl) {
-              vod.triedResolve = false;
-              vod.triedScheme = false;
-            }
+            url = vod.sources[vod.idx];
             if (url) {
               _context50.n = 1;
               break;
@@ -7052,9 +6948,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             toast("Não foi possível tocar este vídeo.", "err");
             return _context50.a(2);
           case 1:
+            showLoad(true, vod.idx > 0 ? "Tentando outra fonte…" : "Carregando…");
             n = vod.sources.length;
-            showLoad(true, retryUrl ? "Buscando fonte segura…" : vod.idx > 0 ? "Tentando outra fonte (" + (vod.idx + 1) + "/" + n + ")…" : "Carregando…");
-            httpOnHttps = blocksHttp() && /^http:\/\//i.test(url) && !retryUrl;
             proto = /\.mpd(\?|#|$)/i.test(url) ? "dash" : /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url) || /\.txt(\?|#|$)/i.test(url) ? "hls" : "mp4";
             diagEvent(vodDiagType(), vodDiagInfo({
               event: "start",
@@ -7064,239 +6959,103 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               srcIndex: vod.idx + 1,
               srcTotal: n
             }));
-            vod.waitStart = Date.now();
-            vod.slow = false;
-            startVodMedia(url, gen);
-            armVodWatchdog(gen, httpOnHttps ? 2500 : 20000);
+            if (!(blocksHttp() && /^http:\/\//i.test(url))) {
+              _context50.n = 6;
+              break;
+            }
+            _context50.n = 2;
+            return resolveHttps(url);
           case 2:
+            resolved = _context50.v;
+            if (!(gen !== vod.gen)) {
+              _context50.n = 3;
+              break;
+            }
+            return _context50.a(2);
+          case 3:
+            if (!resolved) {
+              _context50.n = 4;
+              break;
+            }
+            url = resolved;
+            _context50.n = 6;
+            break;
+          case 4:
+            if (!(vod.idx + 1 < vod.sources.length)) {
+              _context50.n = 5;
+              break;
+            }
+            vod.idx++;
+            return _context50.a(2, tryVodSource());
+          case 5:
+            diagEvent(vodDiagType(), vodDiagInfo({
+              event: "failed",
+              url: url,
+              protocol: proto,
+              error: "Fonte HTTP bloqueada em pagina HTTPS",
+              srcIndex: vod.idx + 1,
+              srcTotal: n
+            }));
+            closePlayer();
+            toast("Fonte HTTP bloqueada em página HTTPS. Use o aplicativo.", "err");
+            return _context50.a(2);
+          case 6:
+            vod.watchdog = setTimeout(function () {
+              if (gen === vod.gen && v.readyState < 2) nextVodSource();
+            }, 20000);
+            isHls = /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url);
+            if (isHls && window.Hls && window.Hls.isSupported()) {
+              hls = new window.Hls({
+                enableWorker: !isLegacyUi()
+              });
+              vod.hls = hls;
+              hls.on(window.Hls.Events.MEDIA_ATTACHED, function () {
+                if (gen === vod.gen) {
+                  try {
+                    hls.loadSource(url);
+                  } catch (e) {}
+                }
+              });
+              hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
+                if (gen === vod.gen) pvVideo.play().catch(function () {});
+              });
+              hls.on(window.Hls.Events.ERROR, function (e, d) {
+                if (gen === vod.gen && d && d.fatal) nextVodSource();
+              });
+              hls.attachMedia(v);
+            } else {
+              v.src = url;
+              v.onerror = function () {
+                if (gen === vod.gen) nextVodSource();
+              };
+              v.play().catch(function () {});
+            }
+          case 7:
             return _context50.a(2);
         }
       }, _callee47);
     }));
     return _tryVodSource.apply(this, arguments);
   }
-  function vodPlayerOpen() {
-    return !!(player && !player.classList.contains("hidden"));
-  }
-  function armVodWatchdog(gen, wait) {
-    clearTimeout(vod.watchdog);
-    vod.watchdog = setTimeout(function () {
-      if (gen !== vod.gen) return;
-      if (!vodPlayerOpen()) return;
-      var v = pvVideo;
-      if (v.readyState >= 2 || v.currentTime > 0.2) return;
-      var elapsed = Date.now() - vod.waitStart;
-      var cap = isLegacyUi() ? 40000 : 28000;
-      var stillGoing = !v.error && v.networkState !== 3 && (v.networkState === 2 || isLegacyUi());
-      if (stillGoing && elapsed < cap) {
-        if (!vod.slow) {
-          vod.slow = true;
-          showLoad(true, "Conexão lenta, ainda carregando…");
-        }
-        armVodWatchdog(gen, 6000);
-        return;
-      }
-      vodFail(gen, "Sem reproducao: demorou mais de " + Math.round(elapsed / 1000) + "s");
-    }, wait);
-  }
-  function startVodMedia(url, gen) {
-    var v = pvVideo;
-    var isHls = /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url) || /\.txt(\?|#|$)/i.test(url);
-    if (isHls && window.Hls && window.Hls.isSupported()) {
-      var hls = new window.Hls(hlsTuned(false));
-      vod.hls = hls;
-      var netTries = 0,
-        medTries = 0;
-      hls.on(window.Hls.Events.MEDIA_ATTACHED, function () {
-        if (gen === vod.gen) {
-          try {
-            hls.loadSource(url);
-          } catch (e) {}
-        }
-      });
-      hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
-        if (gen === vod.gen) pvVideo.play().catch(function () {});
-      });
-      hls.on(window.Hls.Events.ERROR, function (e, d) {
-        if (gen !== vod.gen || !d || !d.fatal) return;
-        if (d.type === window.Hls.ErrorTypes.NETWORK_ERROR && netTries < 3) {
-          netTries++;
-          setTimeout(function () {
-            if (gen === vod.gen) {
-              try {
-                hls.startLoad();
-              } catch (err) {}
-            }
-          }, 600 * netTries);
-          return;
-        }
-        if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR && medTries < 2) {
-          medTries++;
-          try {
-            hls.recoverMediaError();
-          } catch (err) {}
-          return;
-        }
-        if (vod.hls === hls) vodFail(gen, "HLS: " + String(d.type || "") + " " + String(d.details || d.reason || ""));
-      });
-      hls.attachMedia(v);
-    } else {
-      var reuse = vodWarm.url === url && !v.error;
-      vodWarm.url = "";
-      if (!reuse) {
-        v.src = url;
-        try {
-          v.load();
-        } catch (e) {}
-      }
-      v.preload = "auto";
-      v.onerror = function () {
-        if (gen === vod.gen) vodFail(gen, "Player nao carregou o video");
-      };
-      var p = v.play();
-      if (p && p.catch) p.catch(function () {
-        v.muted = true;
-        v.play().catch(function () {});
-      });
-      if (vod.startAt > 0 && v.readyState >= 1 && !isLegacyUi()) {
-        var st = vod.startAt,
-          d = v.duration || 0;
-        vod.startAt = 0;
-        if (!d || st < d - 10) {
-          try {
-            v.currentTime = st;
-          } catch (e) {}
-        }
-      }
-    }
-    armVodFrameProbe(gen, url);
-  }
-  function armVodFrameProbe(gen, url) {
-    clearInterval(vod.vcTimer);
-    vod.vcTimer = 0;
-    if (isLegacyUi()) return;
-    var v = pvVideo;
-    var frames = 0,
-      playSince = 0,
-      rvfc = null;
-    try {
-      if (typeof v.requestVideoFrameCallback === "function") rvfc = v.requestVideoFrameCallback.bind(v);
-    } catch (e) {}
-    if (rvfc) {
-      var _onFrame2 = function onFrame() {
-        frames++;
-        if (gen !== vod.gen) return;
-        try {
-          rvfc(_onFrame2);
-        } catch (e) {}
-      };
-      try {
-        rvfc(_onFrame2);
-      } catch (e) {}
-    }
-    vod.vcTimer = setInterval(function () {
-      if (gen !== vod.gen) {
-        clearInterval(vod.vcTimer);
-        vod.vcTimer = 0;
-        return;
-      }
-      if (frames > 0 || v.videoWidth > 0) {
-        markCodec(url, "h264");
-        diagEvent(vodDiagType(), vodDiagInfo({
-          event: "codec",
-          url: url,
-          protocol: diagProtocol(url),
-          codec: "h264",
-          srcIndex: vod.idx + 1
-        }));
-        clearInterval(vod.vcTimer);
-        vod.vcTimer = 0;
-        return;
-      }
-      if (v.paused || v.currentTime < 0.5) {
-        playSince = 0;
-        return;
-      }
-      if (!playSince) playSince = Date.now();
-      if (Date.now() - playSince > 3000) {
-        clearInterval(vod.vcTimer);
-        vod.vcTimer = 0;
-        vod.noVideoSignal = true;
-        markCodec(url, "hevc");
-        vodFail(gen, "Tocou audio sem imagem de video (HEVC/codec)");
-      }
-    }, 700);
-  }
-  function vodFail(gen, reason) {
-    if (gen !== vod.gen) return;
-    if (!vodPlayerOpen()) return;
-    diagEvent(vodDiagType(), vodDiagInfo({
-      event: "error",
-      url: vod.sources[vod.idx] || "",
-      protocol: diagProtocol(vod.sources[vod.idx] || ""),
-      codec: diagCodec(vod.sources[vod.idx] || ""),
-      error: reason || "Falha ao carregar a fonte",
-      srcIndex: vod.idx + 1,
-      srcTotal: vod.sources.length
-    }));
-    clearTimeout(vod.watchdog);
-    clearInterval(vod.vcTimer);
-    vod.vcTimer = 0;
-    if (vod.hls) {
-      try {
-        vod.hls.destroy();
-      } catch (e) {}
-      vod.hls = null;
-    }
-    pvVideo.onerror = null;
-    var raw = vod.sources[vod.idx];
-    if (raw && blocksHttp() && /^http:\/\//i.test(raw)) {
-      if (!vod.triedScheme) {
-        vod.triedScheme = true;
-        var secure = raw.replace(/^http:\/\//i, "https://").replace(/:80(?=\/)/, "");
-        if (secure !== raw) {
-          showLoad(true, "Tentando versão segura…");
-          vod.waitStart = Date.now();
-          vod.slow = false;
-          startVodMedia(secure, gen);
-          armVodWatchdog(gen, 12000);
-          return;
-        }
-      }
-      if (!vod.triedResolve) {
-        vod.triedResolve = true;
-        showLoad(true, "Buscando fonte segura…");
-        resolveHttps(raw).then(function (r) {
-          if (gen !== vod.gen) return;
-          if (r) tryVodSource(r);else nextVodSource();
-        }).catch(function () {
-          if (gen === vod.gen) nextVodSource();
-        });
-        return;
-      }
-    }
-    nextVodSource();
-  }
   function nextVodSource() {
     clearTimeout(vod.watchdog);
-    if (!vodPlayerOpen()) return;
+    if (!player || player.classList.contains("hidden")) return;
     if (vod.idx + 1 < vod.sources.length) {
       vod.idx++;
       tryVodSource();
       return;
     }
-    var hevc = vod.noVideoSignal;
     diagEvent(vodDiagType(), vodDiagInfo({
       event: "failed",
       url: vod.sources[vod.idx] || "",
       protocol: diagProtocol(vod.sources[vod.idx] || ""),
-      codec: hevc ? "hevc" : diagCodec(vod.sources[vod.idx] || ""),
-      error: hevc ? "HEVC sem suporte nesta TV" : "Nenhuma fonte conseguiu tocar",
+      codec: diagCodec(vod.sources[vod.idx] || ""),
+      error: "Nenhuma fonte conseguiu tocar",
       srcIndex: vod.idx + 1,
       srcTotal: vod.sources.length
     }));
     closePlayer();
-    if (hevc) toast("Este vídeo está em HEVC e a TV não exibe a imagem. Use o app NewCine (Android).", "err");else toast("Não foi possível tocar este vídeo. Tente outra fonte ou use o aplicativo.", "err");
+    toast("Não foi possível tocar este vídeo. Tente novamente.", "err");
   }
   function destroyVodHls() {
     if (vod.hls) {
@@ -7313,14 +7072,25 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     } catch (e) {}
     vod.gen++;
     clearTimeout(vod.watchdog);
-    clearInterval(vod.vcTimer);
-    vod.vcTimer = 0;
+    destroyVodHls();
+    try {
+      pvVideo.pause();
+    } catch (e) {}
+    pvVideo.removeAttribute("src");
+    try {
+      pvVideo.load();
+    } catch (e) {}
+    pvVideo.onerror = null;
+    var tm = $("#pvTime");
+    if (tm) tm.textContent = "00:00 / 00:00";
+    var fill = $("#pvFill");
+    if (fill) fill.style.width = "0%";
+    var buf = $("#pvBuf");
+    if (buf) buf.style.width = "0%";
+    var seek = $("#pvSeek");
+    if (seek) seek.value = "0";
     vod.ctx = null;
     vod.startAt = 0;
-    vod.sources = [];
-    vod.idx = 0;
-    destroyVodHls();
-    resetVodElement();
     showLoad(false);
     player.classList.add("hidden");
     document.body.classList.remove("player-open");
@@ -7473,7 +7243,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (i < 0) return null;
     return list[i + 1] || null;
   }
-  function playMaratonaItem(_x37) {
+  function playMaratonaItem(_x36) {
     return _playMaratonaItem.apply(this, arguments);
   }
   function _playMaratonaItem() {
@@ -7664,18 +7434,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       updatePVTime();
       maybeSaveProgress(false);
     });
-    pvVideo.addEventListener("loadedmetadata", function () {
-      if (vod.startAt > 0 && !isLegacyUi()) {
-        var st = vod.startAt,
-          d = pvVideo.duration || 0;
-        vod.startAt = 0;
-        if (!d || st < d - 10) {
-          try {
-            pvVideo.currentTime = st;
-          } catch (e) {}
-        }
-      }
-    });
     pvVideo.addEventListener("ended", function () {
       maybeSaveProgress(true);
       onVodEnded();
@@ -7693,7 +7451,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     pvVideo.addEventListener("volumechange", syncPVMute);
     pvVideo.addEventListener("playing", function () {
       clearTimeout(vod.watchdog);
-      vod.slow = false;
       showLoad(false);
       if (vod.startAt > 0) {
         var st = vod.startAt,
@@ -7715,13 +7472,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     pvVideo.addEventListener("canplay", function () {
       clearTimeout(vod.watchdog);
-      vod.slow = false;
       showLoad(false);
     });
     pvVideo.addEventListener("waiting", function () {
-      if (!vodPlayerOpen()) return;
-      if (pvVideo.readyState >= 3 || pvVideo.currentTime > 1) return;
-      showLoad(true, vod.slow ? "Conexão lenta, ainda carregando…" : "Carregando…");
+      if (pvVideo.readyState < 3 && pvVideo.currentTime < 1) showLoad(true);
     });
     pvVideo.addEventListener("click", function () {
       showPUI(true);
@@ -7794,7 +7548,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     syncPVMute();
     updatePVTime();
   }
-  function resolveMaratonaFull(_x38) {
+  function resolveMaratonaFull(_x37) {
     return _resolveMaratonaFull.apply(this, arguments);
   }
   function _resolveMaratonaFull() {
@@ -8082,7 +7836,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       scheduleScopeFocus(80);
     }
   }
-  function unlinkDevice(_x39) {
+  function unlinkDevice(_x38) {
     return _unlinkDevice.apply(this, arguments);
   }
   function _unlinkDevice() {
@@ -8172,7 +7926,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }));
     return _unlinkDevice.apply(this, arguments);
   }
-  function requestScreens(_x40) {
+  function requestScreens(_x39) {
     return _requestScreens.apply(this, arguments);
   }
   function _requestScreens() {
