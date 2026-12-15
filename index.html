@@ -6253,6 +6253,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }
         if (/fragParsingError|bufferAddCodecError|bufferAppendError|bufferStalledError/i.test(det)) markCodec(url, "bad");
       }
+      if (d.type === window.Hls.ErrorTypes.OTHER_ERROR && /internalException/i.test(String(d.details || ""))) markCodec(url, "bad");
       if (live.hls !== hls) return;
       diagEvent("live", {
         event: "error",
