@@ -5883,7 +5883,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function orderByCodec(list) {
     var m = codecMap();
     var rank = function rank(u) {
-      return m[u] === "h264" ? 0 : m[u] === "hevc" || isLikelyHevcUrl(u) ? 2 : 1;
+      return m[u] === "h264" ? 0 : m[u] === "hevc" || m[u] === "bad" ? 2 : 1;
     };
     return list.map(function (u, i) {
       return {
@@ -6251,6 +6251,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           } catch (err) {}
           return;
         }
+        if (/fragParsingError|bufferAddCodecError|bufferAppendError|bufferStalledError/i.test(det)) markCodec(url, "bad");
       }
       if (live.hls !== hls) return;
       diagEvent("live", {
@@ -6422,7 +6423,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 url: url,
                 protocol: isMpd ? "dash" : isHls ? "hls" : "mp4",
                 codec: diagCodec(url),
-                error: "Sem reproducao em 12s",
+                error: "Sem reproducao em 20s",
                 srcIndex: live.idx + 1
               });
               if (live.idx + 1 < live.sources.length) {
@@ -6448,7 +6449,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 return;
               }
               if (live.noVideoSignal) showHevcUnsupported();else nextSource();
-            }, isLegacyUi() ? 18000 : 15000);
+            }, 20000);
           case 10:
             return _context44.a(2);
         }
@@ -7205,9 +7206,18 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           probeMs: r.ms || 0
         }));
       });
+      var cmap = codecMap();
+      var crank = function (u) {
+        return cmap[u] === "h264" ? 0 : cmap[u] === "bad" || cmap[u] === "hevc" ? 2 : 1;
+      };
+      var legacyRank = isLegacyUi();
       var ordered = results.slice().sort(function (a, b) {
         var rank = { ok: 0, unknown: 1, fail: 2 };
-        return rank[a.status] - rank[b.status] || a.index - b.index;
+        var ca = crank(a.url);
+        var cb = crank(b.url);
+        // SAPHI não decodifica HEVC: aí o codec vale antes do resultado do pré-teste.
+        if (legacyRank && ca !== cb) return ca - cb;
+        return rank[a.status] - rank[b.status] || ca - cb || a.index - b.index;
       });
       if (ordered.length) {
         var chosen = ordered[0];
@@ -7642,6 +7652,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                     return;
                   } catch (err) {}
                 }
+                if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR) markCodec(url, "bad");
                 nextVodSource("Erro fatal HLS: " + hlsReason);
               });
               hls.attachMedia(v);
