@@ -4910,6 +4910,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     $$("#nav a").forEach(function (a) {
       return a.classList.toggle("on", a.dataset.nav === state.route);
     });
+    app.removeAttribute("data-cat-kind");app.removeAttribute("data-cat-q");app.removeAttribute("data-cat-rows");app.removeAttribute("data-cat-ids");
     destroyLive();
     closePlayer();
     closeDetail();
@@ -4940,10 +4941,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return;
     }
     if (!state.route) return renderChooser();
-    if (state.route === "live") return renderLive();
+    if (state.route === "live") {
+      app.removeAttribute("data-cat-kind");app.removeAttribute("data-cat-q");app.removeAttribute("data-cat-rows");app.removeAttribute("data-cat-ids");
+      return renderLive();
+    }
     if (state.route === "movies") return renderCatalog("movies");
     if (state.route === "series") return renderCatalog("series");
-    if (state.route === "continue") return renderContinue();
+    if (state.route === "continue") {
+      app.removeAttribute("data-cat-kind");app.removeAttribute("data-cat-q");app.removeAttribute("data-cat-rows");app.removeAttribute("data-cat-ids");
+      return renderContinue();
+    }
     renderChooser();
   }
   function chooserBackdrop(type) {
@@ -5157,7 +5164,77 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       sentinelText = "Mostrando " + SEARCH_MAX + " de " + items.length + ". Refine a busca.";
     } else if (hasMore) sentinelText = "Carregando mais…";else sentinelText = q ? "Fim dos resultados" : "Fim do catálogo";
     var countTxt = isMovies ? q ? items.length + " resultados" : items.length + "+ itens" : items.length + " itens";
+    var visIds = [];
+    for (var vi = 0; vi < visible.length; vi++) visIds.push(String(visible[vi] && visible[vi].id || ""));
+    var grid = $("#catalogGrid");
+    var hasGridShell = !!grid && app.getAttribute("data-cat-kind") === catalogKind && app.getAttribute("data-cat-q") === q && app.getAttribute("data-cat-rows") === rows;
+    var prevIds = hasGridShell ? (app.getAttribute("data-cat-ids") || "").split("\n") : [];
+    var sameIds = hasGridShell && prevIds.length === visIds.length && prevIds.join("\n") === visIds.join("\n");
+    var grewIds = hasGridShell && prevIds.length < visIds.length && prevIds.join("\n") === visIds.slice(0, prevIds.length).join("\n");
+    if (sameIds) {
+      // Só os contadores/rodapé mudaram (ex.: paginação do catálogo ao fundo): atualiza sem recriar capas.
+      var cl = $("#countLabel");
+      if (cl) cl.textContent = countTxt;
+      var cl2 = $("#countLabel2");
+      if (cl2) cl2.textContent = items.length;
+      var st = $("#sentinel");
+      if (st) st.textContent = sentinelText;
+      if (hasMore) setupInfinite();else if (io) {
+        io.disconnect();
+        io = null;
+      }
+      return;
+    }
+    if (grewIds) {
+      // Só cresceu no fim (paginação): acrescenta os novos cartões sem tocar nos existentes.
+      var addCards = visible.slice(prevIds.length).map(function (m) {
+        return posterHTML(m, isMovies ? "Filme" : m.group || "Série", isMovies ? 'data-movie="' + esc(m.id) + '"' : 'data-serie="' + esc(m.id) + '"');
+      }).join("");
+      if (addCards) grid.insertAdjacentHTML("beforeend", addCards);
+      app.setAttribute("data-cat-ids", visIds.join("\n"));
+      var cl3 = $("#countLabel");
+      if (cl3) cl3.textContent = countTxt;
+      var cl4 = $("#countLabel2");
+      if (cl4) cl4.textContent = items.length;
+      var st2 = $("#sentinel");
+      if (st2) st2.textContent = sentinelText;
+      var empty = app.querySelector(".empty-state");
+      if (empty && visible.length) {
+        try {
+          empty.parentNode.removeChild(empty);
+        } catch (e) {}
+      }
+      bindCards();
+      if (hasMore) setupInfinite();else if (io) {
+        io.disconnect();
+        io = null;
+      }
+      return;
+    }
+    app.setAttribute("data-cat-kind", catalogKind);
+    app.setAttribute("data-cat-q", q);
+    app.setAttribute("data-cat-rows", rows);
+    app.setAttribute("data-cat-ids", visIds.join("\n"));
+    var keepImgs = {};
+    $$("#catalogGrid .poster img, .hstrip .poster img", app).forEach(function (im) {
+      if (im.complete && im.naturalWidth > 0) {
+        var src = im.getAttribute("src") || "";
+        (keepImgs[src] || (keepImgs[src] = [])).push(im);
+      }
+    });
     app.innerHTML = '<div class="section-title"><h1>' + (isMovies ? "Filmes" : "Séries") + '</h1><span class="count" id="countLabel">' + countTxt + "</span></div>" + rows + '<div class="subhead"><h2>' + (q ? "Resultados" : "Todos") + '</h2><span class="count" id="countLabel2">' + items.length + '</span></div>' + '<div class="grid" id="catalogGrid">' + cards + "</div>" + '<div class="sentinel" id="sentinel">' + sentinelText + "</div>" + (!items.length && !(isMovies && q && (state.movies.searchLoading || !isLegacyUi() && !state.movies.all)) ? '<div class="empty-state">Nada encontrado.</div>' : "");
+    $$("#catalogGrid .poster img, .hstrip .poster img", app).forEach(function (im) {
+      var src = im.getAttribute("src") || "";
+      var olds = keepImgs[src];
+      if (olds && olds.length && im.parentNode) {
+        var old = olds.shift();
+        if (old && old.parentNode) {
+          try {
+            im.parentNode.replaceChild(old, im);
+          } catch (e) {}
+        }
+      }
+    });
     bindCards();
     if (hasMore) setupInfinite();else if (io) {
       io.disconnect();
@@ -9324,12 +9401,18 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       _iterator3.f();
     }
     if (!cand.length) return false;
+    cand.sort(function (a, b) {
+      return a.primary - b.primary;
+    });
+    // Prefere itens alinhados apenas quando estao praticamente tao perto quanto o mais proximo.
+    // Sem isso, sair da barra superior (nav/busca) pulava a busca e caia direto nos cartoes.
+    var nearest = cand[0].primary;
     var aligned = cand.filter(function (c) {
-      return c.ov > 2;
+      return c.ov > 2 && c.primary <= nearest * 1.35 + 12;
     });
     var pool = aligned.length ? aligned : cand;
     pool.sort(function (a, b) {
-      return a.primary - b.primary || a.secondary - b.secondary;
+      return a.primary - b.primary || b.ov - a.ov || a.secondary - b.secondary;
     });
     focusEl(pool[0].el);
     return true;
