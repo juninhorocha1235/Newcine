@@ -6,6 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
+<meta content="2026-12-17.1" name="nc-build"/>
+<meta content="1.0.18" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1061,6 +1063,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
 
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
+  var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.18.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -1493,71 +1497,69 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     } catch (e) {}
     hideUpdatePrompt();
   }
-  function checkUpdates() {
-    return _checkUpdates.apply(this, arguments);
+  function localBuildTag() {
+    try {
+      var m = document.querySelector('meta[name="nc-build"]');
+      return m ? String(m.getAttribute("content") || "").trim() : "";
+    } catch (e) { return ""; }
   }
-  function _checkUpdates() {
-    _checkUpdates = _asyncToGenerator(_regenerator().m(function _callee7() {
-      var d, cur, cfg, latest, min, skip, _t6;
-      return _regenerator().w(function (_context7) {
-        while (1) switch (_context7.p = _context7.n) {
-          case 0:
-            _context7.p = 0;
-            d = state.device || {};
-            cur = Number(d.appVersionCode || 0);
-            if (!((d.platform || "") !== "android" || !cur)) {
-              _context7.n = 1;
-              break;
-            }
-            return _context7.a(2);
-          case 1:
-            _context7.n = 2;
-            return getJSON("/config/updates.json");
-          case 2:
-            cfg = _context7.v;
-            if (!(!cfg || cfg.enabled === false)) {
-              _context7.n = 3;
-              break;
-            }
-            return _context7.a(2);
-          case 3:
-            latest = Number(cfg.versionCode || 0);
-            if (!(!latest || latest <= cur)) {
-              _context7.n = 4;
-              break;
-            }
-            return _context7.a(2);
-          case 4:
-            min = Number(cfg.minVersionCode || 0);
-            skip = 0;
-            try {
-              skip = Number(localStorage.getItem(LS_UPDATE_SKIP) || 0) || 0;
-            } catch (e) {}
-            if (!(!(min > cur) && skip >= latest)) {
-              _context7.n = 5;
-              break;
-            }
-            return _context7.a(2);
-          case 5:
-            showUpdatePrompt(cfg, cur, min > cur);
-            _context7.n = 7;
-            break;
-          case 6:
-            _context7.p = 6;
-            _t6 = _context7.v;
-          case 7:
-            return _context7.a(2);
-        }
-      }, _callee7, null, [[0, 6]]);
-    }));
-    return _checkUpdates.apply(this, arguments);
+  function remoteBuildFromHtml(html) {
+    var m = /<meta[^>]*name=["']nc-build["'][^>]*content=["']([^"']+)["']/i.exec(html) ||
+      /<meta[^>]*content=["']([^"']+)["'][^>]*name=["']nc-build["']/i.exec(html);
+    if (!m) return "";
+    if (!/<html[\s>]/i.test(html) || !/window\.__nc\b/.test(html)) return "";
+    return String(m[1] || "").trim();
+  }
+  function checkRemoteUpdate() {
+    return fetchWithTimeout(GITHUB_INDEX, tvMode ? 16000 : 12000, { cache: "no-store" }).then(function (r) {
+      if (!r || !r.ok) return "";
+      return r.text();
+    }).then(function (html) {
+      if (!html || html.length < 10000) return;
+      var rb = remoteBuildFromHtml(html);
+      var lb = localBuildTag();
+      if (!rb || !lb || rb <= lb) return;
+      try {
+        if (sessionStorage.getItem("nc.autoUpdate") === rb) return;
+        sessionStorage.setItem("nc.autoUpdate", rb);
+      } catch (e) {}
+      try { diagEvent("app", { event: "update", name: "auto", note: "GitHub " + lb + " -> " + rb }); } catch (e) {}
+      try {
+        document.open();
+        document.write(html);
+        document.close();
+      } catch (e) {
+        try { location.reload(); } catch (e2) {}
+      }
+    }).catch(function () {});
+  }
+  function checkDbUpdate() {
+    try {
+      var d = state.device || {};
+      var cur = Number(d.appVersionCode || 0);
+      if ((d.platform || "") !== "android" || !cur) return Promise.resolve();
+      return getJSON("/config/updates.json").then(function (cfg) {
+        if (!cfg || cfg.enabled === false) return;
+        var latest = Number(cfg.versionCode || 0);
+        if (!latest || latest <= cur) return;
+        var min = Number(cfg.minVersionCode || 0);
+        var skip = 0;
+        try { skip = Number(localStorage.getItem(LS_UPDATE_SKIP) || 0) || 0; } catch (e) {}
+        if (!(min > cur) && skip >= latest) return;
+        showUpdatePrompt(cfg, cur, min > cur);
+      }).catch(function () {});
+    } catch (e) { return Promise.resolve(); }
+  }
+  function checkUpdates() {
+    checkDbUpdate();
+    checkRemoteUpdate();
   }
   function wireUpdate() {
     var go = document.getElementById("updGo"),
       later = document.getElementById("updLater");
     if (go) go.addEventListener("click", function () {
       var cfg = state.updates || {};
-      var url = updateHref(cfg.apkUrl);
+      var url = updateHref(cfg.apkUrl) || GITHUB_APK;
       if (!url) {
         toast("Link da atualização não configurado.", "err");
         return;
@@ -5421,7 +5423,25 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return p.s <= now && p.e > now;
     }) || null;
   }
+  function syncLiveUIFromChannel() {
+    var c = state.currentChannel;
+    var name = c && c.name || "";
+    var sn = $("#stageName");
+    if (sn) sn.textContent = name;
+    var ln = $("#luiName");
+    if (ln) ln.textContent = name;
+    syncLivePlay();
+    syncLiveMute();
+    syncLiveFav();
+    sizeLiveStage();
+  }
   function renderLive() {
+    if ($("#stageCard") && $("#liveVideo") && state.route === "live") {
+      renderChannelList();
+      renderEpgCard(state.currentChannel);
+      syncLiveUIFromChannel();
+      return;
+    }
     var groups = groupsOf();
     app.innerHTML = '<div class="live-layout">' + '<aside class="side">' + '<div class="side-head"><div class="side-top"><h2>Canais <span id="chCount"></span></h2></div>' + '<div class="side-tools"><div class="side-search">' + I.search + '<input id="liveSearch" placeholder="Pesquisar canais…" value="' + esc(state.query) + '" /></div>' + '<div class="catpick"><button id="catPrev" title="Categoria anterior">' + I.back + '</button><div class="lbl" id="catLabel">' + esc(state.liveGroup) + '</div><button id="catNext" title="Próxima categoria">' + I.chev + "</button></div></div></div>" + '<div class="chlist" id="chlist"></div>' + "</aside>" + '<section class="stage-wrap">' + '<div class="stage-card" id="stageCard"><div class="stage" id="stage">' + '<video id="liveVideo" playsinline></video>' + '<div class="stage-name" id="stageName"></div>' + '<div class="empty" id="stageEmpty">Escolha um canal na lista para começar</div>' + '<div class="overlay hidden" id="ovl"><div class="spinner"></div></div>' + '<div class="lui" id="lui">' + '<div class="lui-top"><button class="pbtn lexit" id="lExit" title="Sair da tela cheia">' + I.back + '</button><span class="live-badge"><i class="dot"></i>AO VIVO</span><b id="luiName" style="font-size:15px"></b></div>' + '<div class="lui-bottom"><button class="pbtn" id="lPlay">' + I.play + '</button>' + '<div class="pvol"><button class="pbtn" id="lMute">' + I.vol + "</button></div>" + '<span class="spacer"></span><button class="pbtn" id="lFav" title="Favoritar canal">' + I.heart + "</button>" + '<button class="pbtn" id="lFull" title="Expandir tela">' + I.full + "</button></div>" + "</div>" + "</div></div>" + '<div class="epg-card" id="epgCard"></div>' + "</section></div>";
     renderChannelList();
@@ -5985,7 +6005,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     })).filter(Boolean))).filter(function (u) {
       return !/\.mpd(\?|#|$)/i.test(u);
     });
-    var ordered = orderByCodec(raw);
+    var m = codecMap();
+    var rankUrl = function rankUrl(u) {
+      if (m[u] === "h264") return 0;
+      if (m[u] === "bad" || m[u] === "hevc") return 3;
+      if (/live\.lixe\.net/i.test(u)) return 2;
+      if (/error\.txt(\?|#|$)/i.test(u)) return 1;
+      return 1;
+    };
+    var ordered = raw.map(function (u, i) { return { u: u, i: i }; }).sort(function (a, b) {
+      return rankUrl(a.u) - rankUrl(b.u) || a.i - b.i;
+    }).map(function (x) { return x.u; });
     var playable = ordered.filter(function (u) {
       return !isLikelyHevcUrl(u);
     });
@@ -6041,12 +6071,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     try {
       if (window.NCDevice && typeof NCDevice.playNative === "function") return false;
       var nativeHls = !!(v && v.canPlayType && v.canPlayType("application/vnd.apple.mpegurl"));
-      // SAPHI: quando o player nativo declara suporte a HLS, testar primeiro
-      // esse caminho. Alguns firmwares decodificam certos canais melhor que MSE.
-      // .js costuma ser um endpoint/alias de playlist: manter HLS.js primeiro
-      // para que ele leia o corpo da resposta; .m3u8 pode usar o player nativo SAPHI.
-      var jsEndpoint = /\.js(\?|#|$)/i.test(String(url || ""));
-      if (isLegacyUi() && nativeHls && !jsEndpoint) return true;
+      // Com MSE disponivel, o hls.js inicia mais rapido e trata troca de nivel.
+      // Em SAPHI o player nativo trava em playlists .txt/relativas sem disparar
+      // erro; por isso hls.js vem primeiro e o nativo fica como ultimo recurso.
       if (window.Hls && window.Hls.isSupported()) return false;
       return nativeHls;
     } catch (e) {
@@ -6271,6 +6298,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       } catch (err) {}
       if (live.hls === hls) live.hls = null;
       if (launchNative(url)) return;
+      if (isLegacyUi() && /\.(txt|js)(\?|#|$)/i.test(String(url || ""))) {
+        if (live.noVideoSignal) showHevcUnsupported();else nextSource();
+        return;
+      }
       attachNative(v, url, gen, function () {
         return showHevcUnsupported();
       }, function () {
@@ -6321,14 +6352,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var det = String(d.details || "");
         // Erros de parsing/buffer não comprovam HEVC. Tenta recuperar o MSE;
         // só o manifesto com codec hvc1/hev1 confirma HEVC.
-        if (medTries < 2) {
+        if (/fragParsingError/i.test(det)) {
+          markCodec(url, "bad");
+          medTries = 2;
+        } else if (medTries < 1) {
           medTries++;
           try {
             hls.recoverMediaError();
           } catch (err) {}
           return;
         }
-        if (/fragParsingError|bufferAddCodecError|bufferAppendError|bufferStalledError/i.test(det)) markCodec(url, "bad");
+        if (/bufferAddCodecError|bufferAppendError|bufferStalledError/i.test(det)) markCodec(url, "bad");
       }
       if (d.type === window.Hls.ErrorTypes.OTHER_ERROR && /internalException/i.test(String(d.details || ""))) markCodec(url, "bad");
       if (live.hls !== hls) return;
@@ -6491,6 +6525,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 if (isHls) showHevcUnsupported();else nextSource();
               });
             }
+            var stallMs = isLegacyUi() ? 9000 : 12000;
             live.watchdog = setTimeout(function () {
               if (live.external) return;
               if (gen !== live.gen || live.ok || v.currentTime >= 0.6) return;
@@ -6501,7 +6536,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 url: url,
                 protocol: isMpd ? "dash" : isHls ? "hls" : "mp4",
                 codec: diagCodec(url),
-                error: "Sem reproducao em 20s",
+                error: "Sem reproducao em " + (stallMs / 1000) + "s",
                 srcIndex: live.idx + 1
               });
               if (live.idx + 1 < live.sources.length) {
@@ -6527,7 +6562,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 return;
               }
               if (live.noVideoSignal) showHevcUnsupported();else nextSource();
-            }, 20000);
+            }, stallMs);
           case 10:
             return _context44.a(2);
         }
@@ -6621,7 +6656,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         return;
       }
       // Alguns canais HLS entregam segmentos longos. Não reiniciar a fonte por pequenas pausas.
-      if (Date.now() - lastProg < 20000) return;
+      if (Date.now() - lastProg < 12000) return;
       lastProg = Date.now();
       tries++;
       showOverlay(true);
@@ -7253,9 +7288,31 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           return finish({ status: "ok", reason: "servidor respondeu" });
         }
         return response.text().then(function (body) {
-          if (/#EXTM3U/i.test(body || "")) finish({ status: "ok", reason: "playlist HLS respondeu" });
-          else finish({ status: "fail", reason: "resposta não contém playlist HLS" });
-        }, function () { finish({ status: "unknown", reason: "não foi possível ler a playlist" }); });
+          if (!/#EXTM3U/i.test(body || "")) return finish({ status: "fail", reason: "resposta não contém playlist HLS" });
+          var base = response.url || url;
+          var lines = String(body).split(/\r?\n/);
+          var seg = "";
+          for (var i = 0; i < lines.length; i++) {
+            var line = lines[i].trim();
+            if (!line || line.charAt(0) === "#") continue;
+            seg = line;
+            break;
+          }
+          if (!seg) return finish({ status: "ok", reason: "playlist HLS respondeu (sem segmentos listados ainda)" });
+          var segUrl;
+          try { segUrl = new URL(seg, base).href; } catch (e) { segUrl = seg; }
+          var segOpts = { method: "GET", mode: "cors", credentials: "omit", cache: "no-store", redirect: "follow", headers: { Range: "bytes=0-1023" } };
+          if (controller) segOpts.signal = controller.signal;
+          return fetch(segUrl, segOpts).then(function (sr) {
+            if (!sr || sr.type === "opaque") return finish({ status: "unknown", reason: "playlist ok; segmento sem CORS" });
+            try { if (sr.body && sr.body.cancel) sr.body.cancel(); } catch (e) {}
+            if (sr.status >= 400) return finish({ status: "fail", reason: "playlist ok, mas segmento HTTP " + sr.status });
+            if (!sr.ok && sr.status !== 206) return finish({ status: "unknown", reason: "playlist ok; segmento HTTP " + sr.status });
+            return finish({ status: "ok", reason: "playlist e segmento HLS responderam" });
+          }, function () {
+            return finish({ status: "unknown", reason: "playlist ok; segmento não verificável" });
+          });
+        }, function () { return finish({ status: "unknown", reason: "não foi possível ler a playlist" }); });
       }).catch(function (err) {
         finish({ status: "unknown", reason: err && err.name === "AbortError" ? "pré-teste cancelado" : "rede/CORS não permitiu verificar" });
       });
@@ -7288,14 +7345,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var crank = function (u) {
         return cmap[u] === "h264" ? 0 : cmap[u] === "bad" || cmap[u] === "hevc" ? 2 : 1;
       };
+      var pref = function pref(u) {
+        if (/live\.lixe\.net/i.test(u)) return 2;
+        if (/error\.txt(\?|#|$)/i.test(u)) return 1;
+        return 0;
+      };
       var legacyRank = isLegacyUi();
       var ordered = results.slice().sort(function (a, b) {
         var rank = { ok: 0, unknown: 1, fail: 2 };
         var ca = crank(a.url);
         var cb = crank(b.url);
+        var pa = pref(a.url);
+        var pb = pref(b.url);
         // SAPHI não decodifica HEVC: aí o codec vale antes do resultado do pré-teste.
         if (legacyRank && ca !== cb) return ca - cb;
-        return rank[a.status] - rank[b.status] || ca - cb || a.index - b.index;
+        return rank[a.status] - rank[b.status] || pa - pb || ca - cb || a.index - b.index;
       });
       if (ordered.length) {
         var chosen = ordered[0];
