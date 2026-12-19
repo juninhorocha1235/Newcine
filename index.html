@@ -298,9 +298,6 @@
   .net-kbps{position:absolute;top:14px;right:16px;z-index:5;display:inline-flex;align-items:center;padding:4px 9px;border-radius:8px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.16);color:#fff;font:700 12px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.2px;text-shadow:0 1px 4px rgba(0,0,0,.7);pointer-events:none;white-space:nowrap}
   .net-kbps.hidden{display:none!important}
   .pmodal .net-kbps{top:18px;right:22px;z-index:6}
-  .stage .net-kbps,.pmodal .net-kbps{transition:opacity .2s,top .2s}
-  .stage.ui .net-kbps{opacity:0}
-  .stage.ui .net-kbps.kbps-top{opacity:1;top:38px}
   .lexit{display:none;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(6px)}
   .stage-card.expanded{position:fixed;inset:0;z-index:120;width:100vw;height:100vh;height:100dvh;border:0;border-radius:0;background:#000;display:flex;align-items:center;justify-content:center}
   .stage-card.expanded .stage{width:100%;height:100%;aspect-ratio:auto;display:flex;align-items:center;justify-content:center}
@@ -5476,7 +5473,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return;
     }
     var groups = groupsOf();
-    app.innerHTML = '<div class="live-layout">' + '<aside class="side">' + '<div class="side-head"><div class="side-top"><h2>Canais <span id="chCount"></span></h2></div>' + '<div class="side-tools"><div class="side-search">' + I.search + '<input id="liveSearch" placeholder="Pesquisar canais…" value="' + esc(state.query) + '" /></div>' + '<div class="catpick"><button id="catPrev" title="Categoria anterior">' + I.back + '</button><div class="lbl" id="catLabel">' + esc(state.liveGroup) + '</div><button id="catNext" title="Próxima categoria">' + I.chev + "</button></div></div></div>" + '<div class="chlist" id="chlist"></div>' + "</aside>" + '<section class="stage-wrap">' + '<div class="stage-card" id="stageCard"><div class="stage" id="stage">' + '<video id="liveVideo" playsinline></video>' + '<div class="stage-name" id="stageName"></div>' + '<div class="empty" id="stageEmpty">Escolha um canal na lista para começar</div>' + '<div class="overlay hidden" id="ovl"><div class="spinner"></div></div>' + '<div class="lui" id="lui">' + '<div class="net-kbps hidden" id="lKbps"></div>' + '<div class="lui-top"><button class="pbtn lexit" id="lExit" title="Sair da tela cheia">' + I.back + '</button><span class="live-badge"><i class="dot"></i>AO VIVO</span><b id="luiName" style="font-size:15px"></b></div>' + '<div class="lui-bottom"><button class="pbtn" id="lPlay">' + I.play + '</button>' + '<div class="pvol"><button class="pbtn" id="lMute">' + I.vol + "</button></div>" + '<span class="spacer"></span><button class="pbtn" id="lFav" title="Favoritar canal">' + I.heart + "</button>" + '<button class="pbtn" id="lFull" title="Expandir tela">' + I.full + "</button></div>" + "</div>" + "</div></div>" + '<div class="epg-card" id="epgCard"></div>' + "</section></div>";
+    app.innerHTML = '<div class="live-layout">' + '<aside class="side">' + '<div class="side-head"><div class="side-top"><h2>Canais <span id="chCount"></span></h2></div>' + '<div class="side-tools"><div class="side-search">' + I.search + '<input id="liveSearch" placeholder="Pesquisar canais…" value="' + esc(state.query) + '" /></div>' + '<div class="catpick"><button id="catPrev" title="Categoria anterior">' + I.back + '</button><div class="lbl" id="catLabel">' + esc(state.liveGroup) + '</div><button id="catNext" title="Próxima categoria">' + I.chev + "</button></div></div></div>" + '<div class="chlist" id="chlist"></div>' + "</aside>" + '<section class="stage-wrap">' + '<div class="stage-card" id="stageCard"><div class="stage" id="stage">' + '<video id="liveVideo" playsinline></video>' + '<div class="stage-name" id="stageName"></div>' + '<div class="empty" id="stageEmpty">Escolha um canal na lista para começar</div>' + '<div class="overlay hidden" id="ovl"><div class="spinner"></div></div>' + '<div class="net-kbps hidden" id="lKbps"></div>' + '<div class="lui" id="lui">' + '<div class="lui-top"><button class="pbtn lexit" id="lExit" title="Sair da tela cheia">' + I.back + '</button><span class="live-badge"><i class="dot"></i>AO VIVO</span><b id="luiName" style="font-size:15px"></b></div>' + '<div class="lui-bottom"><button class="pbtn" id="lPlay">' + I.play + '</button>' + '<div class="pvol"><button class="pbtn" id="lMute">' + I.vol + "</button></div>" + '<span class="spacer"></span><button class="pbtn" id="lFav" title="Favoritar canal">' + I.heart + "</button>" + '<button class="pbtn" id="lFull" title="Expandir tela">' + I.full + "</button></div>" + "</div>" + "</div></div>" + '<div class="epg-card" id="epgCard"></div>' + "</section></div>";
     renderChannelList();
     renderEpgCard(state.currentChannel);
     renderAuthUI();
@@ -5618,16 +5615,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var v = $("#liveVideo");
     if (!v) return;
     live.video = v;
-    try {
-      var stEl = $("#stage");
-      if (stEl && !stEl.__kbpsObs && typeof MutationObserver !== "undefined") {
-        stEl.__kbpsObs = new MutationObserver(function () {
-          var lb = $("#lKbps");
-          if (lb) lb.classList.toggle("kbps-top", stEl.classList.contains("ui"));
-        });
-        stEl.__kbpsObs.observe(stEl, { attributes: true, attributeFilter: ["class"] });
-      }
-    } catch (e) {}
     startLiveGuard();
     v.addEventListener("loadedmetadata", function () {
       return ensureLiveVideoVisible(v);
@@ -5889,24 +5876,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var rec = kbpsRec(mode);
     return rec && rec.kbpsEwma > 0 ? rec.kbpsEwma : 0;
   }
-  function kbpsVideoPlaying(mode) {
-    var v = mode === "live" ? live.video : pvVideo;
-    if (!v) return false;
+  function kbpsActive(mode) {
     if (mode === "live") {
-      if (live.external) return false;
-      if (!live.video || !live.video.isConnected) return false;
-      if (state.route !== "live") return false;
-    } else if (!player || player.classList.contains("hidden")) {
-      return false;
+      return !!(state.route === "live" && !live.external && live.video && live.video.isConnected);
     }
-    return !v.paused && v.currentTime > 0 && v.readyState >= 2 && !v.error;
+    return !!(player && !player.classList.contains("hidden"));
   }
   function refreshNetKbps() {
-    try {
-      var st = $("#stage");
-      var lb = $("#lKbps");
-      if (st && lb) lb.classList.toggle("kbps-top", st.classList.contains("ui"));
-    } catch (e) {}
     renderNetKbps("live");
     renderNetKbps("vod");
   }
@@ -5914,24 +5890,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var el = $(kbpsBadgeId(mode));
     if (!el) return;
     var rec = kbpsRec(mode);
-    if (!kbpsAllowed() || !kbpsVideoPlaying(mode)) {
+    if (!kbpsAllowed() || !kbpsActive(mode)) {
       el.classList.add("hidden");
       return;
     }
     var bps = kbpsCurrent(mode);
-    if (bps <= 0) {
-      if (rec && rec.kbpsText) {
-        el.textContent = rec.kbpsText;
-        el.classList.remove("hidden");
-      } else {
-        el.classList.add("hidden");
-      }
-      return;
+    if (bps > 0 && rec) rec.kbpsText = fmtKbps(bps);
+    var txt = rec && rec.kbpsText || "";
+    if (txt) {
+      el.textContent = txt;
+      el.classList.remove("hidden");
+    } else {
+      el.classList.add("hidden");
     }
-    var txt = fmtKbps(bps);
-    if (rec) rec.kbpsText = txt;
-    el.textContent = txt;
-    el.classList.remove("hidden");
   }
   function startNetKbps(mode) {
     var rec = kbpsRec(mode);
