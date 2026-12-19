@@ -488,6 +488,62 @@ function playlistCodec(text) {
   return "";
 }
 
+// MPEG-TS: descobre o codec de video pela tabela PMT (stream_type 0x24 = HEVC,
+// 0x1b/0x02 = H.264). Playlists sem CODECS deixam o hls.js tentar HEVC e falhar
+// no meio do primeiro fragmento; detectar aqui evita gravar uma fonte HEVC como
+// preferida quando existe uma H.264.
+function tsVideoCodec(buf) {
+  if (!buf || buf.length < 188 * 4) return "";
+  let off = 0;
+  if (buf[0] !== 0x47) {
+    const lim = Math.min(buf.length - 188, 188 * 8);
+    for (let i = 1; i < lim; i++) {
+      if (buf[i] === 0x47 && buf[i + 188] === 0x47) { off = i; break; }
+    }
+  }
+  if (buf[off] !== 0x47) return "";
+  const pmtPids = new Set();
+  let video = "";
+  for (let p = off; p + 188 <= buf.length; p += 188) {
+    if (buf[p] !== 0x47) break;
+    const pid = ((buf[p + 1] & 0x1f) << 8) | buf[p + 2];
+    const pusi = (buf[p + 1] & 0x40) !== 0;
+    const afc = (buf[p + 3] >> 4) & 3;
+    if (afc === 2) continue;
+    let pos = p + 4;
+    if (afc === 3) pos += 1 + buf[p + 4];
+    if (pos >= p + 188 || !pusi) continue;
+    const sec = pos + 1 + buf[pos];
+    if (sec + 8 > p + 188) continue;
+    if (pid === 0) {
+      if (buf[sec] !== 0) continue;
+      const sl = ((buf[sec + 1] & 0x0f) << 8) | buf[sec + 2];
+      const end = Math.min(p + 188, sec + 3 + sl - 4);
+      for (let i = sec + 8; i + 4 <= end; i += 4) {
+        const prog = (buf[i] << 8) | buf[i + 1];
+        const ppid = ((buf[i + 2] & 0x1f) << 8) | buf[i + 3];
+        if (prog) pmtPids.add(ppid);
+      }
+    } else if (pmtPids.has(pid)) {
+      if (buf[sec] !== 2) continue;
+      const sl = ((buf[sec + 1] & 0x0f) << 8) | buf[sec + 2];
+      const end = Math.min(p + 188, sec + 3 + sl - 4);
+      if (sec + 12 > end) continue;
+      const il = ((buf[sec + 10] & 0x0f) << 8) | buf[sec + 11];
+      let i = sec + 12 + il;
+      while (i + 5 <= end) {
+        const st = buf[i];
+        const el = ((buf[i + 3] & 0x0f) << 8) | buf[i + 4];
+        if (st === 0x24) video = "hevc";
+        else if ((st === 0x1b || st === 0x02) && video !== "hevc") video = "h264";
+        i += 5 + el;
+      }
+      if (video) return video;
+    }
+  }
+  return video;
+}
+
 function codecRank(codec) {
   if (codec === "h264" || codec === "mixed") return 0;
   if (!codec) return 1;
@@ -523,8 +579,28 @@ async function probeSegment(mediaUrl, playlistText) {
     const r = await withHost(su, () => fetch(su, { headers: { "user-agent": PROBE_UA, accept: "*/*" }, signal: ctrl.signal, redirect: "follow" }));
     if (!r.ok) return { ok: false, unknown: !r.status || r.status >= 500 || r.status === 408 || [401, 403, 429, 451].includes(r.status), reason: "segmento HTTP " + r.status };
     if (/text\/html/i.test(r.headers.get("content-type") || "")) return { ok: false, reason: "segmento invalido" };
-    if (r.body) { try { r.body.getReader().cancel(); } catch (e) {} }
-    return { ok: true };
+    const ct = String(r.headers.get("content-type") || "").toLowerCase();
+    let codec = "";
+    if (r.body) {
+      const isTs = /mp2t|mpegts/i.test(ct) || /\/(index\.m3u8|chunklist\.m3u8)?(\?|$)/i.test(mediaUrl) || /\.ts(\?|#|$)/i.test(su);
+      if (isTs) {
+        try {
+          const reader = r.body.getReader();
+          const parts = [];
+          let size = 0;
+          while (size < 131072) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            parts.push(Buffer.from(value)); size += value.length;
+          }
+          try { reader.cancel(); } catch (e) {}
+          codec = tsVideoCodec(Buffer.concat(parts));
+        } catch (e) {}
+      } else {
+        try { r.body.getReader().cancel(); } catch (e) {}
+      }
+    }
+    return { ok: true, codec };
   } catch (e) {
     return { ok: false, unknown: true, reason: "segmento " + (e.message || "falhou") };
   } finally { clearTimeout(t); }
@@ -559,6 +635,7 @@ async function probeSource(url) {
     }
     const seg = await probeSegment(mediaUrl, mediaText);
     if (!seg.ok) return { ok: false, unknown: !!seg.unknown, reason: seg.reason };
+    if (!codec && seg.codec) codec = seg.codec;
   }
   return { ok: true, kind, url, codec };
 }
@@ -653,9 +730,12 @@ function applyProbeResults(results) {
     if (r.ok) {
       if (!wasOnline) { since = now; log("canal DE VOLTA:", c.name); }
       online = true; fails = 0; reason = ""; kind = r.kind || kind;
-      codec = r.codec || codec;
-      if (r.url && r.url !== playUrl) log("canal FONTE OK:", c.name, "-", r.url, codec || kind || "");
+      const sameUrl = !!r.url && r.url === prev.playUrl;
       if (r.url) playUrl = r.url;
+      // O codec e da URL preferida. Se a fonte mudou, nao herda o codec antigo.
+      if (r.codec) codec = r.codec;
+      else if (!sameUrl) codec = "";
+      if (r.url && !sameUrl) log("canal FONTE OK:", c.name, "-", r.url, codec || kind || "");
     } else if (r.unknown) {
       if (!wasOnline) { since = now; log("canal DE VOLTA (restrito):", c.name); }
       online = true; fails = 0; reason = "verificacao restrita (HTTP 403)";

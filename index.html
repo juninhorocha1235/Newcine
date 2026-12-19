@@ -1194,6 +1194,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     nativeTried: false,
     noVideoSignal: false,
     hevcConfirmed: false,
+    noVideoChecked: false,
+    startedAt: 0,
+    channelAt: 0,
     vcTimer: 0,
     external: false,
     stats: 0,
@@ -5621,7 +5624,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         url: liveUrl(),
         protocol: diagProtocol(liveUrl()),
         codec: diagCodec(liveUrl()),
-        srcIndex: live.idx + 1
+        srcIndex: live.idx + 1,
+        startupMs: live.startedAt ? Date.now() - live.startedAt : 0,
+        channelMs: live.channelAt ? Date.now() - live.channelAt : 0
       });
     });
     v.addEventListener("pause", syncLivePlay);
@@ -5923,6 +5928,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     syncLiveFav();
     live.sources = pickLiveSources(c);
     live.idx = 0;
+    live.noVideoSignal = false;
+    live.hevcConfirmed = false;
+    live.noVideoChecked = false;
+    live.channelAt = Date.now();
+    live.startedAt = live.channelAt;
     if (!live.sources.length) {
       showOverlay(false);
       toast("Este canal só tem fonte DASH (.mpd), não suportada no navegador.", "err");
@@ -6023,27 +6033,41 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     })).filter(Boolean))).filter(function (u) {
       return !/\.mpd(\?|#|$)/i.test(u);
     });
+    var st = c.status || null;
     var preferred = "";
     try {
-      preferred = String(c.status && (c.status.playUrl || c.status.url) || "");
+      preferred = String(st && (st.playUrl || st.url) || "");
     } catch (e) {}
     if (preferred && raw.indexOf(preferred) < 0) preferred = "";
     var m = codecMap();
+    // O servidor confirma codec lendo o PMT do primeiro segmento. Se ele marcou
+    // hevc, não grava a fonte como preferida (playUrl), mas se ainda vier assim
+    // o cliente não pode colocá-la na frente de uma H.264 já conhecida.
+    var prefHevc = !!(preferred && (m[preferred] === "hevc" || m[preferred] === "bad"));
+    if (prefHevc) {
+      preferred = "";
+    } else if (preferred && (st.codec === "h264" || st.codec === "hevc") && !m[preferred]) {
+      m = Object.assign({}, m);
+      m[preferred] = st.codec;
+    }
+    var stCodec = String(st && st.codec || "");
+    var prefKnown = m[preferred] || stCodec;
+    // Fonte preferida sem codec confirmado não pode passar na frente de uma
+    // H.264 já conhecida (nem quando o servidor a gravou antes do PMT).
+    if (preferred && !prefKnown && raw.some(function (u) { return u !== preferred && m[u] === "h264"; })) {
+      preferred = "";
+    }
     var rankUrl = function rankUrl(u) {
       if (preferred && u === preferred) return -1;
-      if (m[u] === "h264") return 0;
+      if (u !== preferred && m[u] === "h264") return 0;
       if (m[u] === "bad" || m[u] === "hevc") return 3;
       if (/live\.lixe\.net/i.test(u)) return 2;
       if (/error\.txt(\?|#|$)/i.test(u)) return 1;
       return 1;
     };
-    var ordered = raw.map(function (u, i) { return { u: u, i: i }; }).sort(function (a, b) {
+    return raw.map(function (u, i) { return { u: u, i: i }; }).sort(function (a, b) {
       return rankUrl(a.u) - rankUrl(b.u) || a.i - b.i;
     }).map(function (x) { return x.u; });
-    var playable = ordered.filter(function (u) {
-      return u === preferred || !isLikelyHevcUrl(u);
-    });
-    return playable.length ? playable : ordered;
   }
   function hlsTuned(isLive) {
     var legacy = isLegacyUi();
@@ -6057,15 +6081,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       maxBufferLength: isLive ? 12 : 20,
       maxMaxBufferLength: isLive ? 20 : 32,
       maxBufferSize: 32 * 1000 * 1000,
-      manifestLoadingTimeOut: 9000,
-      manifestLoadingMaxRetry: 3,
-      manifestLoadingRetryDelay: 500,
-      levelLoadingTimeOut: 9000,
-      levelLoadingMaxRetry: 4,
-      levelLoadingRetryDelay: 500,
-      fragLoadingTimeOut: isLive ? 14000 : 16000,
-      fragLoadingMaxRetry: 4,
-      fragLoadingRetryDelay: 700
+      manifestLoadingTimeOut: isLive ? 6000 : 9000,
+      manifestLoadingMaxRetry: isLive ? 2 : 3,
+      manifestLoadingRetryDelay: 400,
+      levelLoadingTimeOut: isLive ? 6000 : 9000,
+      levelLoadingMaxRetry: isLive ? 2 : 4,
+      levelLoadingRetryDelay: 400,
+      fragLoadingTimeOut: isLive ? 9000 : 16000,
+      fragLoadingMaxRetry: isLive ? 2 : 4,
+      fragLoadingRetryDelay: isLive ? 400 : 700
     };
     if (legacy) {
       // SAPHI: preservar o decoder MSE/HLS.js, mas reduzir memória e trabalho de buffer.
@@ -6076,12 +6100,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       cfg.maxBufferLength = isLive ? 12 : 18;
       cfg.maxMaxBufferLength = isLive ? 20 : 26;
       cfg.maxBufferSize = 16 * 1000 * 1000;
-      cfg.manifestLoadingTimeOut = 8000;
-      cfg.manifestLoadingMaxRetry = 3;
-      cfg.levelLoadingTimeOut = 8000;
-      cfg.levelLoadingMaxRetry = 3;
-      cfg.fragLoadingTimeOut = 12000;
-      cfg.fragLoadingMaxRetry = 3;
+      cfg.manifestLoadingTimeOut = isLive ? 6000 : 8000;
+      cfg.manifestLoadingMaxRetry = 2;
+      cfg.levelLoadingTimeOut = isLive ? 6000 : 8000;
+      cfg.levelLoadingMaxRetry = 2;
+      cfg.fragLoadingTimeOut = isLive ? 9000 : 12000;
+      cfg.fragLoadingMaxRetry = 2;
     }
     if (isLive) {
       cfg.liveSyncDurationCount = legacy ? 2.5 : 2;
@@ -6199,9 +6223,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         return;
       }
       if (!rsSince) rsSince = Date.now();
-      if (Date.now() - rsSince > 4000) {
-        clearInterval(live.vcTimer);
-        live.vcTimer = 0;
+      if (Date.now() - rsSince > 4000 && !live.noVideoChecked) {
+        // Frames de vídeo podem chegar depois do áudio/player iniciar.
+        // Marca a checagem para não repetir o ciclo a cada nova fonte.
+        live.noVideoChecked = true;
         onNoVideo();
       }
     }, 600);
@@ -6360,35 +6385,59 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     hls.on(window.Hls.Events.ERROR, function (e, d) {
       if (gen !== live.gen || !d || !d.fatal) return;
-      if (d.type === window.Hls.ErrorTypes.NETWORK_ERROR && netTries < 3) {
+      var et = d.type,
+        det = String(d.details || ""),
+        NETWORK = window.Hls.ErrorTypes.NETWORK_ERROR,
+        MEDIA = window.Hls.ErrorTypes.MEDIA_ERROR,
+        OTHER = window.Hls.ErrorTypes.OTHER_ERROR;
+      var errType = String(et || ""),
+        errDetail = det || String(d.reason || "");
+      // Equivalente ao lC do Saimo: erros de manifesto/playlist não se
+      // recuperam com startLoad; troca de fonte na hora (sem esperar timeout).
+      var hard = et === NETWORK && /manifestLoadError|manifestLoadTimeOut|manifestParsingError|levelLoadError|levelEmptyError|levelLoadTimeOut/i.test(det);
+      if (hard) {
+        markCodec(url, "bad");
+        return failNow(errType, errDetail);
+      }
+      if (et === MEDIA) {
+        // Erro de parsing/decodificação (ex.: HEVC sem suporte) é irrecuperável:
+        // parte imediatamente para outra fonte, sem recoverMediaError lento.
+        if (/fragParsingError|bufferAddCodecError|bufferIncompatibleCodecsError|bufferAppendError|bufferStalledError|fragDecryptError/i.test(det)) {
+          markCodec(url, "bad");
+          return failNow(errType, errDetail);
+        }
+        if (medTries < 1) {
+          medTries++;
+          try {
+            hls.recoverMediaError();
+          } catch (err) {
+            return failNow(errType, errDetail);
+          }
+          return;
+        }
+        markCodec(url, "bad");
+        return failNow(errType, errDetail);
+      }
+      if (et === NETWORK && netTries < 2) {
         netTries++;
         setTimeout(function () {
           if (gen === live.gen) {
             try {
               hls.startLoad();
-            } catch (err) {}
+            } catch (err) {
+              failNow(errType, errDetail);
+            }
           }
-        }, 600 * netTries);
+        }, 300 * netTries);
         return;
       }
-      if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
-        var det = String(d.details || "");
-        // Erros de parsing/buffer não comprovam HEVC. Tenta recuperar o MSE;
-        // só o manifesto com codec hvc1/hev1 confirma HEVC.
-        if (/fragParsingError/i.test(det)) {
-          markCodec(url, "bad");
-          medTries = 2;
-        } else if (medTries < 1) {
-          medTries++;
-          try {
-            hls.recoverMediaError();
-          } catch (err) {}
-          return;
-        }
-        if (/bufferAddCodecError|bufferAppendError|bufferStalledError/i.test(det)) markCodec(url, "bad");
-      }
-      if (d.type === window.Hls.ErrorTypes.NETWORK_ERROR) markCodec(url, "bad");
-      if (d.type === window.Hls.ErrorTypes.OTHER_ERROR && /internalException/i.test(String(d.details || ""))) markCodec(url, "bad");
+      if (et === NETWORK || (et === OTHER && /internalException/i.test(det))) markCodec(url, "bad");
+      failNow(errType, errDetail);
+    });
+    var finished = false;
+    function failNow(errType, errDetail) {
+      if (finished || gen !== live.gen) return;
+      finished = true;
       if (live.hls !== hls) return;
       diagEvent("live", {
         event: "error",
@@ -6397,11 +6446,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         url: url,
         protocol: diagProtocol(url),
         codec: diagCodec(url),
-        error: String(d.type || "") + ": " + String(d.details || d.reason || ""),
+        error: String(errType || "") + ": " + String(errDetail || ""),
         srcIndex: live.idx + 1
       });
       toNative();
-    });
+    }
     hls.attachMedia(v);
     return hls;
   }
@@ -6433,6 +6482,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             live.nativeTried = false;
             live.noVideoSignal = false;
             live.hevcConfirmed = false;
+            live.noVideoChecked = false;
+            live.startedAt = Date.now();
             destroyHls();
             url = live.sources[live.idx];
             if (url) {
@@ -6500,7 +6551,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               protocol: isMpd ? "dash" : isHls ? "hls" : "mp4",
               codec: diagCodec(url),
               srcIndex: live.idx + 1,
-              srcTotal: live.sources.length
+              srcTotal: live.sources.length,
+              sourceMs: live.channelAt ? Date.now() - live.channelAt : 0
             });
             if (isHls && hlsJs) {
               if (preferNativeHls(v, url)) {
