@@ -295,6 +295,12 @@
   .lui-top svg,.lui-bottom svg{width:21px;height:21px}
   .side-search svg{width:15px;height:15px}
   .lui-bottom{display:flex;align-items:center;gap:12px;padding:12px 16px}
+  .net-kbps{position:absolute;top:14px;right:16px;z-index:5;display:inline-flex;align-items:center;padding:4px 9px;border-radius:8px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.16);color:#fff;font:700 12px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.2px;text-shadow:0 1px 4px rgba(0,0,0,.7);pointer-events:none;white-space:nowrap}
+  .net-kbps.hidden{display:none!important}
+  .pmodal .net-kbps{top:18px;right:22px;z-index:6}
+  .stage .net-kbps,.pmodal .net-kbps{transition:opacity .2s,top .2s}
+  .stage.ui .net-kbps{opacity:0}
+  .stage.ui .net-kbps.kbps-top{opacity:1;top:38px}
   .lexit{display:none;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(6px)}
   .stage-card.expanded{position:fixed;inset:0;z-index:120;width:100vw;height:100vh;height:100dvh;border:0;border-radius:0;background:#000;display:flex;align-items:center;justify-content:center}
   .stage-card.expanded .stage{width:100%;height:100%;aspect-ratio:auto;display:flex;align-items:center;justify-content:center}
@@ -964,6 +970,7 @@
 <!-- VOD player -->
 <div class="pmodal hidden" id="player">
 <video id="pvVideo" playsinline=""></video>
+<div class="net-kbps hidden" id="pvKbps"></div>
 <div class="pload" id="pvLoad"><span class="pspin"></span><b id="pvLoadTxt">Carregando…</b></div>
 <div class="pui" id="pvUI">
 <div class="pui-top">
@@ -1160,7 +1167,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     dstate: null,
     settings: {
       notifyBack: true,
-      autoNext: false
+      autoNext: false,
+      showKbps: true
     },
     continue: null,
     statusMap: null,
@@ -1205,7 +1213,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     uiTimer: 0,
     showUI: null,
     userMuted: false,
-    unmute: null
+    unmute: null,
+    kbpsTimer: 0,
+    kbpsEwma: 0,
+    kbpsText: ""
   };
   var vod = {
     hls: null,
@@ -1226,7 +1237,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     stallRecoveryTimer: 0,
     stallStartedAt: 0,
     stallLogged: false,
-    lastDiagPosition: 0
+    lastDiagPosition: 0,
+    kbpsTimer: 0,
+    kbpsEwma: 0,
+    kbpsText: ""
   };
   var httpsCache = new Map();
   var vodProbeSeq = 0;
@@ -3430,13 +3444,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return {
         notifyBack: s.notifyBack !== false,
         autoNext: s.autoNext === true,
-        showPad: s.showPad === true
+        showPad: s.showPad === true,
+        showKbps: s.showKbps !== false
       };
     } catch (e) {
       return {
         notifyBack: true,
         autoNext: false,
-        showPad: false
+        showPad: false,
+        showKbps: true
       };
     }
   }
@@ -5460,7 +5476,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return;
     }
     var groups = groupsOf();
-    app.innerHTML = '<div class="live-layout">' + '<aside class="side">' + '<div class="side-head"><div class="side-top"><h2>Canais <span id="chCount"></span></h2></div>' + '<div class="side-tools"><div class="side-search">' + I.search + '<input id="liveSearch" placeholder="Pesquisar canais…" value="' + esc(state.query) + '" /></div>' + '<div class="catpick"><button id="catPrev" title="Categoria anterior">' + I.back + '</button><div class="lbl" id="catLabel">' + esc(state.liveGroup) + '</div><button id="catNext" title="Próxima categoria">' + I.chev + "</button></div></div></div>" + '<div class="chlist" id="chlist"></div>' + "</aside>" + '<section class="stage-wrap">' + '<div class="stage-card" id="stageCard"><div class="stage" id="stage">' + '<video id="liveVideo" playsinline></video>' + '<div class="stage-name" id="stageName"></div>' + '<div class="empty" id="stageEmpty">Escolha um canal na lista para começar</div>' + '<div class="overlay hidden" id="ovl"><div class="spinner"></div></div>' + '<div class="lui" id="lui">' + '<div class="lui-top"><button class="pbtn lexit" id="lExit" title="Sair da tela cheia">' + I.back + '</button><span class="live-badge"><i class="dot"></i>AO VIVO</span><b id="luiName" style="font-size:15px"></b></div>' + '<div class="lui-bottom"><button class="pbtn" id="lPlay">' + I.play + '</button>' + '<div class="pvol"><button class="pbtn" id="lMute">' + I.vol + "</button></div>" + '<span class="spacer"></span><button class="pbtn" id="lFav" title="Favoritar canal">' + I.heart + "</button>" + '<button class="pbtn" id="lFull" title="Expandir tela">' + I.full + "</button></div>" + "</div>" + "</div></div>" + '<div class="epg-card" id="epgCard"></div>' + "</section></div>";
+    app.innerHTML = '<div class="live-layout">' + '<aside class="side">' + '<div class="side-head"><div class="side-top"><h2>Canais <span id="chCount"></span></h2></div>' + '<div class="side-tools"><div class="side-search">' + I.search + '<input id="liveSearch" placeholder="Pesquisar canais…" value="' + esc(state.query) + '" /></div>' + '<div class="catpick"><button id="catPrev" title="Categoria anterior">' + I.back + '</button><div class="lbl" id="catLabel">' + esc(state.liveGroup) + '</div><button id="catNext" title="Próxima categoria">' + I.chev + "</button></div></div></div>" + '<div class="chlist" id="chlist"></div>' + "</aside>" + '<section class="stage-wrap">' + '<div class="stage-card" id="stageCard"><div class="stage" id="stage">' + '<video id="liveVideo" playsinline></video>' + '<div class="stage-name" id="stageName"></div>' + '<div class="empty" id="stageEmpty">Escolha um canal na lista para começar</div>' + '<div class="overlay hidden" id="ovl"><div class="spinner"></div></div>' + '<div class="lui" id="lui">' + '<div class="net-kbps hidden" id="lKbps"></div>' + '<div class="lui-top"><button class="pbtn lexit" id="lExit" title="Sair da tela cheia">' + I.back + '</button><span class="live-badge"><i class="dot"></i>AO VIVO</span><b id="luiName" style="font-size:15px"></b></div>' + '<div class="lui-bottom"><button class="pbtn" id="lPlay">' + I.play + '</button>' + '<div class="pvol"><button class="pbtn" id="lMute">' + I.vol + "</button></div>" + '<span class="spacer"></span><button class="pbtn" id="lFav" title="Favoritar canal">' + I.heart + "</button>" + '<button class="pbtn" id="lFull" title="Expandir tela">' + I.full + "</button></div>" + "</div>" + "</div></div>" + '<div class="epg-card" id="epgCard"></div>' + "</section></div>";
     renderChannelList();
     renderEpgCard(state.currentChannel);
     renderAuthUI();
@@ -5602,6 +5618,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var v = $("#liveVideo");
     if (!v) return;
     live.video = v;
+    try {
+      var stEl = $("#stage");
+      if (stEl && !stEl.__kbpsObs && typeof MutationObserver !== "undefined") {
+        stEl.__kbpsObs = new MutationObserver(function () {
+          var lb = $("#lKbps");
+          if (lb) lb.classList.toggle("kbps-top", stEl.classList.contains("ui"));
+        });
+        stEl.__kbpsObs.observe(stEl, { attributes: true, attributeFilter: ["class"] });
+      }
+    } catch (e) {}
     startLiveGuard();
     v.addEventListener("loadedmetadata", function () {
       return ensureLiveVideoVisible(v);
@@ -5617,6 +5643,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       syncLivePlay();
       sizeLiveStage();
       ensureLiveVideoVisible(v);
+      refreshNetKbps();
       diagEvent("live", {
         event: "playing",
         name: liveName(),
@@ -5629,8 +5656,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         channelMs: live.channelAt ? Date.now() - live.channelAt : 0
       });
     });
-    v.addEventListener("pause", syncLivePlay);
-    v.addEventListener("play", syncLivePlay);
+    v.addEventListener("pause", function () { syncLivePlay(); refreshNetKbps(); });
+    v.addEventListener("play", function () { syncLivePlay(); refreshNetKbps(); });
     v.addEventListener("waiting", function () {
       if (!live.ok) showOverlay(true);
     });
@@ -5831,6 +5858,143 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (ch) focusEl(ch);
     }
     return true;
+  }
+  function fmtKbps(bps) {
+    var kb = Math.max(0, Number(bps) || 0) / 1024;
+    if (kb < 10) return kb.toFixed(1) + " KB/s";
+    return Math.round(kb) + " KB/s";
+  }
+  function kbpsAllowed() {
+    return !(state.settings && state.settings.showKbps === false);
+  }
+  function kbpsBadgeId(mode) {
+    return mode === "live" ? "#lKbps" : "#pvKbps";
+  }
+  function kbpsRec(mode) {
+    return mode === "live" ? live : vod;
+  }
+  function kbpsRecord(mode, bytes, durMs) {
+    var rec = kbpsRec(mode);
+    if (!rec) return;
+    var n = Math.max(0, Number(bytes) || 0),
+      dur = Math.max(0, Number(durMs) || 0);
+    if (!n) return;
+    if (dur < 40) dur = 40;
+    var rate = n * 1000 / dur;
+    if (!isFinite(rate) || rate <= 0) return;
+    var prev = Number(rec.kbpsEwma) || 0;
+    rec.kbpsEwma = prev > 0 ? prev * 0.55 + rate * 0.45 : rate;
+  }
+  function kbpsCurrent(mode) {
+    var rec = kbpsRec(mode);
+    return rec && rec.kbpsEwma > 0 ? rec.kbpsEwma : 0;
+  }
+  function kbpsVideoPlaying(mode) {
+    var v = mode === "live" ? live.video : pvVideo;
+    if (!v) return false;
+    if (mode === "live") {
+      if (live.external) return false;
+      if (!live.video || !live.video.isConnected) return false;
+      if (state.route !== "live") return false;
+    } else if (!player || player.classList.contains("hidden")) {
+      return false;
+    }
+    return !v.paused && v.currentTime > 0 && v.readyState >= 2 && !v.error;
+  }
+  function refreshNetKbps() {
+    try {
+      var st = $("#stage");
+      var lb = $("#lKbps");
+      if (st && lb) lb.classList.toggle("kbps-top", st.classList.contains("ui"));
+    } catch (e) {}
+    renderNetKbps("live");
+    renderNetKbps("vod");
+  }
+  function renderNetKbps(mode) {
+    var el = $(kbpsBadgeId(mode));
+    if (!el) return;
+    var rec = kbpsRec(mode);
+    if (!kbpsAllowed() || !kbpsVideoPlaying(mode)) {
+      el.classList.add("hidden");
+      return;
+    }
+    var bps = kbpsCurrent(mode);
+    if (bps <= 0) {
+      if (rec && rec.kbpsText) {
+        el.textContent = rec.kbpsText;
+        el.classList.remove("hidden");
+      } else {
+        el.classList.add("hidden");
+      }
+      return;
+    }
+    var txt = fmtKbps(bps);
+    if (rec) rec.kbpsText = txt;
+    el.textContent = txt;
+    el.classList.remove("hidden");
+  }
+  function startNetKbps(mode) {
+    var rec = kbpsRec(mode);
+    if (!rec) return;
+    stopNetKbps(mode);
+    rec.kbpsEwma = 0;
+    rec.kbpsText = "";
+    rec.kbpsTimer = setInterval(function () {
+      renderNetKbps(mode);
+    }, 500);
+    renderNetKbps(mode);
+  }
+  function stopNetKbps(mode) {
+    var rec = kbpsRec(mode);
+    if (!rec) return;
+    if (rec.kbpsTimer) clearInterval(rec.kbpsTimer);
+    rec.kbpsTimer = 0;
+    rec.kbpsEwma = 0;
+    rec.kbpsText = "";
+    var el = $(kbpsBadgeId(mode));
+    if (el) {
+      el.classList.add("hidden");
+      el.textContent = "";
+    }
+  }
+  function attachNetKbps(hls, mode) {
+    if (!hls || hls.__ncNetKbps) return;
+    hls.__ncNetKbps = true;
+    var E = window.Hls && window.Hls.Events || {};
+    var onLoaded = function onLoaded(e, d) {
+      try {
+        if (!d) return;
+        var rec = d.part && d.part.stats ? d.part.stats : d.frag && d.frag.stats ? d.frag.stats : d.stats || {};
+        var loaded = Number(rec.loaded || 0);
+        if (!loaded) {
+          var payload = d.payload;
+          loaded = payload && typeof payload.byteLength === "number" ? payload.byteLength : 0;
+        }
+        if (!loaded) return;
+        var start = Number(rec.loading && rec.loading.start) || 0;
+        var first = Number(rec.loading && rec.loading.first) || 0;
+        var end = Number(rec.loading && rec.loading.end) || 0;
+        var from = first > 0 ? first : start;
+        var dur = from > 0 && end > from ? end - from : 250;
+        kbpsRecord(mode, loaded, dur);
+        renderNetKbps(mode);
+      } catch (err) {}
+    };
+    if (E.FRAG_LOADED) hls.on(E.FRAG_LOADED, onLoaded);
+    if (E.LEVEL_LOADED) {
+      hls.on(E.LEVEL_LOADED, function (e, d) {
+        try {
+          var st = d && d.stats || {};
+          var loaded = Number(st.loaded || 0);
+          var start = Number(st.loading && st.loading.start) || 0;
+          var first = Number(st.loading && st.loading.first) || 0;
+          var end = Number(st.loading && st.loading.end) || 0;
+          var from = first > 0 ? first : start;
+          var dur = from > 0 && end > from ? end - from : 0;
+          if (loaded > 0 && dur >= 40 && dur < 3000) kbpsRecord(mode, loaded, dur);
+        } catch (err) {}
+      });
+    }
   }
   function showOverlay(on) {
     var o = $("#ovl");
@@ -6329,6 +6493,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function attachHlsJs(v, url, gen) {
     var hls = new window.Hls(hlsTuned(true));
     live.hls = hls;
+    attachNetKbps(hls, "live");
     var netTries = 0,
       medTries = 0;
     var toNative = function toNative() {
@@ -6485,6 +6650,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             live.noVideoChecked = false;
             live.startedAt = Date.now();
             destroyHls();
+            startNetKbps("live");
             url = live.sources[live.idx];
             if (url) {
               _context44.n = 2;
@@ -6783,6 +6949,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     clearTimeout(live.nativeTimer);
     clearInterval(live.vcTimer);
     live.vcTimer = 0;
+    stopNetKbps("live");
     if (live.hls) {
       try {
         live.hls.destroy();
@@ -6817,6 +6984,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     clearTimeout(live.retry);
     live.retry = 0;
     destroyHls();
+    stopNetKbps("live");
     live.video = null;
     live.ok = false;
   }
@@ -7778,6 +7946,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             v.onerror = null;
             destroyVodHls();
             clearVodSeekTimer();
+            startNetKbps("vod");
             url = vod.sources[vod.idx];
             if (url) {
               _context50.n = 1;
@@ -7851,6 +8020,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               if (vod.startAt > 0) vodCfg.startPosition = vod.startAt;
               hls = new window.Hls(vodCfg);
               vod.hls = hls;
+              attachNetKbps(hls, "vod");
               var vodNetTries = 0;
               var vodMediaTries = 0;
               hls.on(window.Hls.Events.MEDIA_ATTACHED, function () {
@@ -7972,6 +8142,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     toast("Não foi possível tocar este vídeo. Tente novamente.", "err");
   }
   function destroyVodHls() {
+    stopNetKbps("vod");
     if (vod.hls) {
       try {
         vod.hls.destroy();
@@ -8353,11 +8524,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     pvVideo.addEventListener("play", function () {
       syncPVPlay();
       scheduleHide();
+      refreshNetKbps();
     });
     pvVideo.addEventListener("pause", function () {
       syncPVPlay();
       showPUI(true);
       clearTimeout(hideTimer);
+      refreshNetKbps();
     });
     pvVideo.addEventListener("timeupdate", function () {
       updatePVTime();
@@ -8691,11 +8864,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var meta = [d.deviceName || "", online ? "online agora" : "visto " + agoShort(d.lastSeen)].filter(Boolean).join(" · ");
       return '<div class="devrow' + (isThis ? " this" : "") + '">' + '<div class="devmain"><div class="devname">' + esc(nick || "Sem apelido") + (isThis ? ' <span class="devtag">este aparelho</span>' : "") + (nick ? "" : ' <span class="devtag pending">apelido pendente</span>') + '</div><div class="devmeta">' + esc(meta) + '</div></div>' + '<div class="devacts">' + '<button class="btn sm" type="button" data-cfgact="rename" data-dev="' + esc(d.deviceId) + '">Renomear</button>' + '<button class="btn sm danger" type="button" data-cfgact="unlink" data-dev="' + esc(d.deviceId) + '"' + (used <= 1 ? " disabled" : "") + '>Desvincular</button>' + '</div></div>';
     }).join("");
-    box.innerHTML = '<section class="cfgsec"><div class="cfgsec-h"><h3>Conta</h3><span class="sp"></span><span class="ubadge ' + st.key + '">' + esc(st.label) + '</span></div>' + '<div class="cfgkv"><span>Nome</span><b>' + esc(a.name || "Assinante") + '</b></div>' + '<div class="cfgkv"><span>Código</span><b>' + esc(a.code) + '</b></div>' + '<div class="cfgkv"><span>Validade</span><b>' + esc(a.expiresAt ? fmtDate(a.expiresAt) : "—") + '</b></div>' + '<div class="cfgkv"><span>Este aparelho</span><b>' + esc(thisNick || "Sem apelido") + '</b></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="logout">Sair da conta</button></div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Meus dispositivos</h3><span class="sp"></span><span class="mut">' + used + ' de ' + limit + '</span></div>' + (devHtml || '<div class="cfg-note">Nenhum dispositivo vinculado.</div>') + '<div class="cfg-note' + (used <= 1 ? " warn" : "") + '">' + (used <= 1 ? "É necessário manter pelo menos 1 aparelho vinculado." : "Ao desvincular um aparelho, a vaga é liberada para outro.") + '</div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Telas</h3><span class="sp"></span><span class="mut">' + used + ' em uso</span></div>' + '<div class="cfgkv"><span>Telas contratadas</span><b>' + limit + '</b></div>' + (req ? '<div class="cfg-note warn">Solicitação de <b>' + esc(req.want) + ' telas</b> em análise.</div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cancel-request">Cancelar solicitação</button></div>' : '<div class="cfg-actions">' + '<button class="btn sm" type="button" data-cfgact="request-more"' + (limit >= MAX_SCREENS ? " disabled" : "") + '>+ Solicitar mais telas</button>' + '<button class="btn sm" type="button" data-cfgact="request-less"' + (limit <= 1 ? " disabled" : "") + '>− Solicitar redução</button>' + '</div><div class="cfg-note">Pedidos de alteração passam pela administração.</div>') + '</section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Preferências</h3></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '<label class="cfgrow" for="cfgShowPad"><span><b>Controle visível na tela</b><small>Mostra um controle de setas no canto inferior direito para navegar com o mouse na TV.</small></span><input type="checkbox" id="cfgShowPad" /></label>' + '</section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Status dos canais</h3></div><div class="cfgstat" id="cfgStatus"></div></section>';
+    box.innerHTML = '<section class="cfgsec"><div class="cfgsec-h"><h3>Conta</h3><span class="sp"></span><span class="ubadge ' + st.key + '">' + esc(st.label) + '</span></div>' + '<div class="cfgkv"><span>Nome</span><b>' + esc(a.name || "Assinante") + '</b></div>' + '<div class="cfgkv"><span>Código</span><b>' + esc(a.code) + '</b></div>' + '<div class="cfgkv"><span>Validade</span><b>' + esc(a.expiresAt ? fmtDate(a.expiresAt) : "—") + '</b></div>' + '<div class="cfgkv"><span>Este aparelho</span><b>' + esc(thisNick || "Sem apelido") + '</b></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="logout">Sair da conta</button></div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Meus dispositivos</h3><span class="sp"></span><span class="mut">' + used + ' de ' + limit + '</span></div>' + (devHtml || '<div class="cfg-note">Nenhum dispositivo vinculado.</div>') + '<div class="cfg-note' + (used <= 1 ? " warn" : "") + '">' + (used <= 1 ? "É necessário manter pelo menos 1 aparelho vinculado." : "Ao desvincular um aparelho, a vaga é liberada para outro.") + '</div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Telas</h3><span class="sp"></span><span class="mut">' + used + ' em uso</span></div>' + '<div class="cfgkv"><span>Telas contratadas</span><b>' + limit + '</b></div>' + (req ? '<div class="cfg-note warn">Solicitação de <b>' + esc(req.want) + ' telas</b> em análise.</div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cancel-request">Cancelar solicitação</button></div>' : '<div class="cfg-actions">' + '<button class="btn sm" type="button" data-cfgact="request-more"' + (limit >= MAX_SCREENS ? " disabled" : "") + '>+ Solicitar mais telas</button>' + '<button class="btn sm" type="button" data-cfgact="request-less"' + (limit <= 1 ? " disabled" : "") + '>− Solicitar redução</button>' + '</div><div class="cfg-note">Pedidos de alteração passam pela administração.</div>') + '</section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Preferências</h3></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '<label class="cfgrow" for="cfgShowPad"><span><b>Controle visível na tela</b><small>Mostra um controle de setas no canto inferior direito para navegar com o mouse na TV.</small></span><input type="checkbox" id="cfgShowPad" /></label>' + '<label class="cfgrow" for="cfgShowKbps"><span><b>Exibir taxa de download</b><small>Mostra a taxa de rede em KB/s no canto superior direito do player.</small></span><input type="checkbox" id="cfgShowKbps" /></label>' + '</section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Status dos canais</h3></div><div class="cfgstat" id="cfgStatus"></div></section>';
     var cb = $("#cfgNotifyBack");
     if (cb) cb.checked = !!state.settings.notifyBack;
     var pcb = $("#cfgShowPad");
     if (pcb) pcb.checked = !!state.settings.showPad;
+    var kcb = $("#cfgShowKbps");
+    if (kcb) kcb.checked = state.settings.showKbps !== false;
     var stEl = $("#cfgStatus");
     if (stEl) {
       var total = state.channels.length;
@@ -9001,6 +9176,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         saveSettings();
         refreshPad();
         toast(e.target.checked ? "Controle na tela ativado." : "Controle na tela desativado.", e.target.checked ? "ok" : "");
+      } else if (e.target && e.target.id === "cfgShowKbps") {
+        state.settings.showKbps = !!e.target.checked;
+        saveSettings();
+        refreshNetKbps();
+        toast(e.target.checked ? "Taxa de download ativada." : "Taxa de download desativada.", e.target.checked ? "ok" : "");
       }
     });
     m.addEventListener("click", function (e) {
@@ -9859,6 +10039,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }, true);
     state.settings = loadSettings();
     refreshPad();
+    refreshNetKbps();
     state.continue = loadContinue();
     state.favs = loadFavs();
     window.addEventListener("hashchange", setRoute);
@@ -10186,6 +10367,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     movieKeyIndex: movieKeyIndex,
     hlsVersion: function hlsVersion() {
       return window.Hls && window.Hls.version || "";
+    },
+    netKbps: function netKbps(mode) {
+      return {
+        bps: kbpsCurrent(mode),
+        text: kbpsRec(mode) && kbpsRec(mode).kbpsText || ""
+      };
     }
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);else boot();
