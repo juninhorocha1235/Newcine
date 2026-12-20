@@ -6,7 +6,7 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-20.1" name="nc-build"/>
+<meta content="2026-12-20.2" name="nc-build"/>
 <meta content="1.0.21" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
@@ -33,7 +33,7 @@
   a{color:inherit;text-decoration:none}
   button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   img{display:block}
-  html.tv-mode,html.tv-mode *{cursor:none!important}
+  html.tv-mode:not(.has-mouse):not(.pad-on),html.tv-mode:not(.has-mouse):not(.pad-on) *{cursor:none!important}
   ::-webkit-scrollbar{width:9px;height:9px}
   ::-webkit-scrollbar-thumb{background:#2a3047;border-radius:10px}
   ::-webkit-scrollbar-track{background:transparent}
@@ -824,6 +824,7 @@
   html.saphi-tv-mode :focus-visible {
     outline-width: 3px !important;
   }
+  html.has-mouse:not(.tv-remote) .tv-focus{outline-width:0!important}
 
   /* ---------- notificacoes do admin ---------- */
   .notif-modal{position:fixed;top:0;right:0;bottom:0;left:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:20px;
@@ -9652,8 +9653,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (el.tagName === "INPUT" && el.type === "hidden") return;
       if (el.tagName === "VIDEO" || el.tagName === "AUDIO") return;
       if (el.closest && el.closest(".hidden")) return;
+      if (el.closest && el.closest(".lui") && !el.closest(".lui.show")) return;
+      if (el.closest && el.closest("[inert]")) return;
       var st = getComputedStyle(el);
       if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) return;
+      if (st.pointerEvents === "none") return;
       var r = el.getBoundingClientRect();
       if (r.width <= 3 || r.height <= 3) return;
       if (rects) rects.set(el, r);
@@ -9826,13 +9830,23 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     cand.sort(function (a, b) {
       return a.primary - b.primary;
     });
-    // Prefere itens alinhados apenas quando estao praticamente tao perto quanto o mais proximo.
-    // Sem isso, sair da barra superior (nav/busca) pulava a busca e caia direto nos cartoes.
     var nearest = cand[0].primary;
     var aligned = cand.filter(function (c) {
       return c.ov > 2 && c.primary <= nearest * 1.35 + 12;
     });
-    var pool = aligned.length ? aligned : cand;
+    var bestCross = aligned.length ? Math.min.apply(null, aligned.map(function (c) { return c.secondary; })) : 0;
+    var alignedNear = cand.filter(function (c) {
+      return c.secondary <= Math.max(bestCross + 8, cr.height * 0.35) && c.primary <= nearest * 1.35 + 12;
+    });
+    if (alignedNear.length) aligned = alignedNear;
+    if (!aligned.length) {
+      var tightCross = dir === "left" || dir === "right" ? Math.max(12, cr.height * 0.3) : Math.max(12, cr.width * 0.3);
+      aligned = cand.filter(function (c) {
+        return c.secondary <= tightCross && c.primary <= nearest * 1.35 + 12;
+      });
+    }
+    if (!aligned.length) return false;
+    var pool = aligned;
     pool.sort(function (a, b) {
       return a.primary - b.primary || b.ov - a.ov || a.secondary - b.secondary;
     });
@@ -9897,6 +9911,29 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       document.documentElement.classList.toggle("pad-on", on);
     } catch (e) {}
     if (!on) padLast = null;
+  }
+  function markMouseSupport() {
+    var d = document.documentElement;
+    if (!d || d.classList.contains("has-mouse")) return;
+    d.classList.add("has-mouse");
+  }
+  function hasMouseHardware() {
+    try {
+      return !!(navigator.maxTouchPoints === 0 && window.matchMedia && window.matchMedia("(pointer: fine)").matches && window.matchMedia("(hover: hover)").matches);
+    } catch (e) {
+      return false;
+    }
+  }
+  function wireMouseDetect() {
+    if (hasMouseHardware()) markMouseSupport();
+    ["mousemove", "mousedown", "pointerdown", "pointermove"].forEach(function (ev) {
+      document.addEventListener(ev, function (e) {
+        try {
+          if (ev.indexOf("pointer") === 0 && e.pointerType && e.pointerType !== "mouse") return;
+        } catch (err) {}
+        markMouseSupport();
+      }, { capture: true, passive: true });
+    });
   }
   function wirePad() {
     var pad = $("#screenPad");
@@ -9967,7 +10004,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     document.addEventListener("focusin", function (e) {
       var el = e.target;
       if (!el || el === document.body) return;
-      if (!insidePad(el) && el.classList) el.classList.add("tv-focus");
+      var keyMode = document.documentElement.classList.contains("pad-on") || document.documentElement.classList.contains("tv-remote");
+      if (keyMode && !insidePad(el) && el.classList) el.classList.add("tv-focus");
       rememberFocus(el);
     }, true);
     document.addEventListener("focusout", function (e) {
@@ -10058,6 +10096,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
       if (!d) return;
       setTvMode();
+      try { document.documentElement.classList.add("tv-remote"); } catch (err) {}
       if (editable && (d === "left" || d === "right")) return;
       e.preventDefault();
       moveFocus(d);
@@ -10189,6 +10228,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     initOverlayHistory();
     wireDPad();
     wirePad();
+    wireMouseDetect();
   }
   window.ncNativeClosed = function () {
     if (!live.external) return;
