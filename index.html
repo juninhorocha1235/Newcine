@@ -6,7 +6,7 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-20.2" name="nc-build"/>
+<meta content="2026-12-20.3" name="nc-build"/>
 <meta content="1.0.21" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
@@ -479,9 +479,31 @@
   .nick-hint{margin-top:12px;color:var(--muted);font-size:11.5px;text-align:center;line-height:1.5}
 
   /* ---------- configuração completa ---------- */
-  .cfgbox.settingsbox{max-width:760px}
-  .cfgsec{padding:16px;border:1px solid var(--line);border-radius:14px;background:#10131d;margin-bottom:12px}
-  .cfgsec:last-child{margin-bottom:0}
+  .cfgbox.settingsbox{max-width:900px}
+  .cfgsec{display:grid;grid-template-columns:210px minmax(0,1fr);gap:14px;align-items:start}
+  .cfgsec-nav{display:flex;flex-direction:column;gap:7px}
+  .cfgsec-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:#0c0f18;color:var(--muted);font-size:13px;font-weight:800;text-align:left;transition:.15s}
+  .cfgsec-btn:hover{border-color:rgba(47,155,240,.45);color:#fff;background:#111524}
+  .cfgsec-btn.on{background:linear-gradient(135deg,rgba(47,155,240,.22),rgba(122,92,255,.16));border-color:rgba(47,155,240,.65);color:#fff}
+  .cfgsec-btn .cs-n{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-top:2px}
+  .cfgsec-btn svg{width:16px;height:16px;flex:0 0 auto;opacity:.6}
+  .cfgsec-panel{min-width:0;padding:16px;border:1px solid var(--line);border-radius:14px;background:#10131d}
+  .cfgsec-panel:empty{display:none}
+  .no-grid .cfgsec{display:flex;flex-wrap:wrap}
+  .no-grid .cfgsec-nav{flex:1 1 100%;flex-direction:row;flex-wrap:wrap}
+  .no-grid .cfgsec-btn{flex:1 1 150px}
+  .no-grid .cfgsec-panel{flex:1 1 100%}
+  .mpanel .box.cfgbox.settingsbox{max-width:min(900px,92vw)}
+  .cfgsec-panel .cfgkv,.cfgsec-panel .cfgrow,.cfgsec-panel .cfg-note,.cfgsec-panel .cfg-actions{max-width:100%}
+  @media (max-width:760px){
+    .cfgsec{grid-template-columns:1fr!important}
+    .cfgsec-nav{flex-direction:row!important;flex-wrap:wrap}
+  }
+  @media (max-width:700px){
+    .cfgsec{grid-template-columns:1fr}
+    .cfgsec-nav{display:flex;flex-direction:row;flex-wrap:wrap}
+    .cfgsec-btn{flex:1 1 130px}
+  }
   .cfgsec-h{display:flex;align-items:center;gap:10px;margin-bottom:12px}
   .cfgsec-h h3{margin:0;font-size:14.5px;letter-spacing:.2px}
   .cfgsec-h .sp{flex:1}
@@ -508,6 +530,7 @@
   /* ---------- user chip / search ---------- */
   .searchbar{position:sticky;top:66px;z-index:35;background:linear-gradient(180deg,var(--bg) 60%,rgba(6,7,12,.82));padding:12px 26px 10px;border-bottom:1px solid rgba(35,40,56,.55)}
   .searchbar .topsearch{max-width:560px;width:100%;min-width:0;margin:0 auto}
+  .side-search.armed,.topsearch.armed{border-color:rgba(47,155,240,.75);box-shadow:0 0 0 3px rgba(47,155,240,.16)}
   .userchip{display:flex;align-items:center;gap:9px;background:#0b0d16;border:1px solid var(--line);border-radius:13px;padding:7px 10px 7px 8px;max-width:300px;min-width:0}
   .userchip .uav{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(47,155,240,.35),rgba(122,92,255,.35));font-weight:900;font-size:13px;flex:0 0 auto}
   .userchip .utxt{min-width:0;line-height:1.15}
@@ -964,7 +987,7 @@
 <div class="searchbar hidden" id="searchbar">
 <div class="topsearch">
 <svg fill="none" height="16" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24" width="16"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3-3"></path></svg>
-<input autocomplete="off" id="topSearch" placeholder="Buscar filme ou série"/>
+<input autocomplete="off" data-vk="field" id="topSearch" inputmode="none" placeholder="Buscar filme ou série"/>
 </div>
 </div>
 <main class="page" id="app"></main>
@@ -4964,7 +4987,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     state.query = "";
     var ts = $("#topSearch");
-    if (ts) ts.value = "";
+    if (ts) {
+      ts.value = "";
+      disarmVirtualField(ts);
+    }
     $$("#nav a").forEach(function (a) {
       return a.classList.toggle("on", a.dataset.nav === state.route);
     });
@@ -5508,7 +5534,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return;
     }
     var groups = groupsOf();
-    app.innerHTML = '<div class="live-layout">' + '<aside class="side">' + '<div class="side-head"><div class="side-top"><h2>Canais <span id="chCount"></span></h2></div>' + '<div class="side-tools"><div class="side-search">' + I.search + '<input id="liveSearch" placeholder="Pesquisar canais…" value="' + esc(state.query) + '" /></div>' + '<div class="catpick"><button id="catPrev" title="Categoria anterior">' + I.back + '</button><div class="lbl" id="catLabel">' + esc(state.liveGroup) + '</div><button id="catNext" title="Próxima categoria">' + I.chev + "</button></div></div></div>" + '<div class="chlist" id="chlist"></div>' + "</aside>" + '<section class="stage-wrap">' + '<div class="stage-card" id="stageCard"><div class="stage" id="stage">' + '<video id="liveVideo" playsinline></video>' + '<div class="stage-name" id="stageName"></div>' + '<div class="empty" id="stageEmpty">Escolha um canal na lista para começar</div>' + '<div class="overlay hidden" id="ovl"><div class="spinner"></div></div>' + '<div class="net-kbps hidden" id="lKbps"></div>' + '<div class="lui" id="lui">' + '<div class="lui-top"><button class="pbtn lexit" id="lExit" title="Sair da tela cheia">' + I.back + '</button><span class="live-badge"><i class="dot"></i>AO VIVO</span><b id="luiName" style="font-size:15px"></b></div>' + '<div class="lui-bottom"><button class="pbtn" id="lPlay">' + I.play + '</button>' + '<div class="pvol"><button class="pbtn" id="lMute">' + I.vol + "</button></div>" + '<span class="spacer"></span><button class="pbtn" id="lFav" title="Favoritar canal">' + I.heart + "</button>" + '<button class="pbtn" id="lFull" title="Expandir tela">' + I.full + "</button></div>" + "</div>" + "</div></div>" + '<div class="epg-card" id="epgCard"></div>' + "</section></div>";
+    app.innerHTML = '<div class="live-layout">' + '<aside class="side">' + '<div class="side-head"><div class="side-top"><h2>Canais <span id="chCount"></span></h2></div>' + '<div class="side-tools"><div class="side-search"><span aria-hidden="true">' + I.search + '</span><input autocomplete="off" data-vk="field" id="liveSearch" inputmode="none" placeholder="Pesquisar canais…" value="' + esc(state.query) + '" /></div>' + '<div class="catpick"><button id="catPrev" title="Categoria anterior">' + I.back + '</button><div class="lbl" id="catLabel">' + esc(state.liveGroup) + '</div><button id="catNext" title="Próxima categoria">' + I.chev + "</button></div></div></div>" + '<div class="chlist" id="chlist"></div>' + "</aside>" + '<section class="stage-wrap">' + '<div class="stage-card" id="stageCard"><div class="stage" id="stage">' + '<video id="liveVideo" playsinline></video>' + '<div class="stage-name" id="stageName"></div>' + '<div class="empty" id="stageEmpty">Escolha um canal na lista para começar</div>' + '<div class="overlay hidden" id="ovl"><div class="spinner"></div></div>' + '<div class="net-kbps hidden" id="lKbps"></div>' + '<div class="lui" id="lui">' + '<div class="lui-top"><button class="pbtn lexit" id="lExit" title="Sair da tela cheia">' + I.back + '</button><span class="live-badge"><i class="dot"></i>AO VIVO</span><b id="luiName" style="font-size:15px"></b></div>' + '<div class="lui-bottom"><button class="pbtn" id="lPlay">' + I.play + '</button>' + '<div class="pvol"><button class="pbtn" id="lMute">' + I.vol + "</button></div>" + '<span class="spacer"></span><button class="pbtn" id="lFav" title="Favoritar canal">' + I.heart + "</button>" + '<button class="pbtn" id="lFull" title="Expandir tela">' + I.full + "</button></div>" + "</div>" + "</div></div>" + '<div class="epg-card" id="epgCard"></div>' + "</section></div>";
     renderChannelList();
     renderEpgCard(state.currentChannel);
     renderAuthUI();
@@ -5640,6 +5666,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         state.query = search.value;
         renderChannelList();
         logLiveSearch();
+      });
+      search.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && vkArmed(search)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          logLiveSearch();
+          try { search.blur(); } catch (err) {}
+          disarmVirtualField(search);
+          if (tvMode) {
+            var first = $("#chlist .ch");
+            if (first) focusEl(first);
+          }
+        }
       });
     }
     var catPrev = $("#catPrev"),
@@ -8869,6 +8908,28 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       scheduleScopeFocus(80);
     }
   }
+  var cfgSection = "conta";
+  var CFG_SECTIONS = [{
+    key: "conta",
+    label: "Conta",
+    sub: "Perfil, código e validade"
+  }, {
+    key: "dispositivos",
+    label: "Dispositivos",
+    sub: "Apelidos e vínculos"
+  }, {
+    key: "telas",
+    label: "Telas",
+    sub: "Limite e solicitações"
+  }, {
+    key: "prefs",
+    label: "Preferências",
+    sub: "Avisos e indicador KB/s"
+  }, {
+    key: "status",
+    label: "Status",
+    sub: "Canais no ar e fora"
+  }];
   function renderCfgBody() {
     var box = $("#cfgBody");
     if (!box) return;
@@ -8891,7 +8952,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var meta = [d.deviceName || "", online ? "online agora" : "visto " + agoShort(d.lastSeen)].filter(Boolean).join(" · ");
       return '<div class="devrow' + (isThis ? " this" : "") + '">' + '<div class="devmain"><div class="devname">' + esc(nick || "Sem apelido") + (isThis ? ' <span class="devtag">este aparelho</span>' : "") + (nick ? "" : ' <span class="devtag pending">apelido pendente</span>') + '</div><div class="devmeta">' + esc(meta) + '</div></div>' + '<div class="devacts">' + '<button class="btn sm" type="button" data-cfgact="rename" data-dev="' + esc(d.deviceId) + '">Renomear</button>' + '<button class="btn sm danger" type="button" data-cfgact="unlink" data-dev="' + esc(d.deviceId) + '"' + (used <= 1 ? " disabled" : "") + '>Desvincular</button>' + '</div></div>';
     }).join("");
-    box.innerHTML = '<section class="cfgsec"><div class="cfgsec-h"><h3>Conta</h3><span class="sp"></span><span class="ubadge ' + st.key + '">' + esc(st.label) + '</span></div>' + '<div class="cfgkv"><span>Nome</span><b>' + esc(a.name || "Assinante") + '</b></div>' + '<div class="cfgkv"><span>Código</span><b>' + esc(a.code) + '</b></div>' + '<div class="cfgkv"><span>Validade</span><b>' + esc(a.expiresAt ? fmtDate(a.expiresAt) : "—") + '</b></div>' + '<div class="cfgkv"><span>Este aparelho</span><b>' + esc(thisNick || "Sem apelido") + '</b></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="logout">Sair da conta</button></div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Meus dispositivos</h3><span class="sp"></span><span class="mut">' + used + ' de ' + limit + '</span></div>' + (devHtml || '<div class="cfg-note">Nenhum dispositivo vinculado.</div>') + '<div class="cfg-note' + (used <= 1 ? " warn" : "") + '">' + (used <= 1 ? "É necessário manter pelo menos 1 aparelho vinculado." : "Ao desvincular um aparelho, a vaga é liberada para outro.") + '</div></section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Telas</h3><span class="sp"></span><span class="mut">' + used + ' em uso</span></div>' + '<div class="cfgkv"><span>Telas contratadas</span><b>' + limit + '</b></div>' + (req ? '<div class="cfg-note warn">Solicitação de <b>' + esc(req.want) + ' telas</b> em análise.</div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cancel-request">Cancelar solicitação</button></div>' : '<div class="cfg-actions">' + '<button class="btn sm" type="button" data-cfgact="request-more"' + (limit >= MAX_SCREENS ? " disabled" : "") + '>+ Solicitar mais telas</button>' + '<button class="btn sm" type="button" data-cfgact="request-less"' + (limit <= 1 ? " disabled" : "") + '>− Solicitar redução</button>' + '</div><div class="cfg-note">Pedidos de alteração passam pela administração.</div>') + '</section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Preferências</h3></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '<label class="cfgrow" for="cfgShowPad"><span><b>Controle visível na tela</b><small>Mostra um controle de setas no canto inferior direito para navegar com o mouse na TV.</small></span><input type="checkbox" id="cfgShowPad" /></label>' + '<label class="cfgrow" for="cfgShowKbps"><span><b>Exibir taxa de download</b><small>Mostra a taxa de rede em KB/s no canto superior direito do player.</small></span><input type="checkbox" id="cfgShowKbps" /></label>' + '</section>' + '<section class="cfgsec"><div class="cfgsec-h"><h3>Status dos canais</h3></div><div class="cfgstat" id="cfgStatus"></div></section>';
+    var panels = {
+      conta: '<div class="cfgsec-h"><h3>Conta</h3><span class="sp"></span><span class="ubadge ' + st.key + '">' + esc(st.label) + '</span></div>' + '<div class="cfgkv"><span>Nome</span><b>' + esc(a.name || "Assinante") + '</b></div>' + '<div class="cfgkv"><span>Código</span><b>' + esc(a.code) + '</b></div>' + '<div class="cfgkv"><span>Validade</span><b>' + esc(a.expiresAt ? fmtDate(a.expiresAt) : "—") + '</b></div>' + '<div class="cfgkv"><span>Este aparelho</span><b>' + esc(thisNick || "Sem apelido") + '</b></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="logout">Sair da conta</button></div>',
+      dispositivos: '<div class="cfgsec-h"><h3>Meus dispositivos</h3><span class="sp"></span><span class="mut">' + used + ' de ' + limit + '</span></div>' + (devHtml || '<div class="cfg-note">Nenhum dispositivo vinculado.</div>') + '<div class="cfg-note' + (used <= 1 ? " warn" : "") + '">' + (used <= 1 ? "É necessário manter pelo menos 1 aparelho vinculado." : "Ao desvincular um aparelho, a vaga é liberada para outro.") + '</div>',
+      telas: '<div class="cfgsec-h"><h3>Telas</h3><span class="sp"></span><span class="mut">' + used + ' em uso</span></div>' + '<div class="cfgkv"><span>Telas contratadas</span><b>' + limit + '</b></div>' + (req ? '<div class="cfg-note warn">Solicitação de <b>' + esc(req.want) + ' telas</b> em análise.</div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cancel-request">Cancelar solicitação</button></div>' : '<div class="cfg-actions">' + '<button class="btn sm" type="button" data-cfgact="request-more"' + (limit >= MAX_SCREENS ? " disabled" : "") + '>+ Solicitar mais telas</button>' + '<button class="btn sm" type="button" data-cfgact="request-less"' + (limit <= 1 ? " disabled" : "") + '>− Solicitar redução</button>' + '</div><div class="cfg-note">Pedidos de alteração passam pela administração.</div>'),
+      prefs: '<div class="cfgsec-h"><h3>Preferências</h3></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '<label class="cfgrow" for="cfgShowPad"><span><b>Controle visível na tela</b><small>Mostra um controle de setas no canto inferior direito para navegar com o mouse na TV.</small></span><input type="checkbox" id="cfgShowPad" /></label>' + '<label class="cfgrow" for="cfgShowKbps"><span><b>Exibir taxa de download</b><small>Mostra a taxa de rede em KB/s no canto superior direito do player.</small></span><input type="checkbox" id="cfgShowKbps" /></label>',
+      status: '<div class="cfgsec-h"><h3>Status dos canais</h3></div><div class="cfgstat" id="cfgStatus"></div>'
+    };
+    if (!panels[cfgSection]) cfgSection = "conta";
+    var navHtml = CFG_SECTIONS.map(function (s) {
+      var count = s.key === "dispositivos" ? used : s.key === "telas" ? limit : "";
+      return '<button class="cfgsec-btn' + (s.key === cfgSection ? " on" : "") + '" data-cfgsec="' + s.key + '" type="button">' + '<span>' + esc(s.label) + (count !== "" ? '<span class="cs-n">' + (s.key === "dispositivos" ? count + " vinculado(s)" : count + " contratada(s)") + "</span>" : "") + "</span>" + I.chev + "</button>";
+    }).join("");
+    box.innerHTML = '<div class="cfgsec"><div class="cfgsec-nav">' + navHtml + '</div><div class="cfgsec-panel">' + panels[cfgSection] + '</div></div>';
     var cb = $("#cfgNotifyBack");
     if (cb) cb.checked = !!state.settings.notifyBack;
     var pcb = $("#cfgShowPad");
@@ -8906,7 +8979,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }).length;
       stEl.innerHTML = "<b>" + total + "</b> canais · <b>" + (total - off) + "</b> no ar · <b>" + off + "</b> fora do ar";
     }
-    if (tvMode) maybeAutoFocus("#cfgBody button");
+    if (tvMode) maybeAutoFocus("#cfgBody .cfgsec-btn.on");
   }
   function refreshAccountQuiet() {
     return _refreshAccountQuiet.apply(this, arguments);
@@ -9211,6 +9284,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
     });
     m.addEventListener("click", function (e) {
+      var sec = e.target.closest("[data-cfgsec]");
+      if (sec) {
+        var key = sec.getAttribute("data-cfgsec");
+        if (key && key !== cfgSection) {
+          cfgSection = key;
+          renderCfgBody();
+          var n = $('#cfgBody .cfgsec-btn[data-cfgsec="' + key + '"]');
+          if (n) focusEl(n);
+        }
+        return;
+      }
       var t = e.target.closest("[data-cfgact]");
       if (!t) return;
       var act = t.getAttribute("data-cfgact");
@@ -9306,7 +9390,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function wireTopSearch() {
     var input = $("#topSearch");
     if (!input) return;
-    var apply = function apply() {
+    var runSearch = function runSearch() {
       state.query = input.value.trim();
       if (state.query) diagAct("search", {
         query: state.query,
@@ -9314,9 +9398,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       if (state.route === "live") renderChannelList();else if (state.route) render();
     };
-    input.addEventListener("input", debounce(apply, 1000));
+    var apply = debounce(runSearch, 700);
+    input.addEventListener("input", apply);
     input.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") apply();
+      if (e.key === "Enter" && vkArmed(input)) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        runSearch();
+        try { input.blur(); } catch (err) {}
+        disarmVirtualField(input);
+        if (tvMode) {
+          var first = $(".hstrip .card") || $("#catalogGrid .card");
+          if (first) focusEl(first);
+        }
+      }
     });
     input.addEventListener("focus", prefetchAllMovies);
   }
@@ -9552,6 +9648,80 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var t = (a.tagName || "").toUpperCase();
     return t === "INPUT" || t === "TEXTAREA" || a.isContentEditable === true;
   }
+  function isVirtualField(el) {
+    return !!(el && el.getAttribute && el.getAttribute("data-vk") === "field");
+  }
+  function vkArmed(el) {
+    return !!(el && el.getAttribute && el.getAttribute("inputmode") !== "none");
+  }
+  function vkWrap(el) {
+    return el && el.closest ? el.closest(".topsearch") || el.closest(".side-search") || el.closest(".searchbar") : null;
+  }
+  function armVirtualField(el) {
+    if (!el || !isVirtualField(el)) return;
+    el._vkArmedAt = Date.now();
+    var wasFocused = document.activeElement === el;
+    if (wasFocused) {
+      try { el.blur(); } catch (e) {}
+    }
+    el.setAttribute("inputmode", "text");
+    var w = vkWrap(el);
+    if (w) w.classList.add("armed");
+    try {
+      el.focus({
+        preventScroll: true
+      });
+    } catch (e) {
+      try {
+        el.focus();
+      } catch (e2) {}
+    }
+    if (document.activeElement !== el || wasFocused) {
+      var lateFocus = function lateFocus() {
+        if (!el.isConnected || el.getAttribute("inputmode") === "none") return;
+        try {
+          el.focus({
+            preventScroll: true
+          });
+        } catch (e3) {}
+      };
+      setTimeout(lateFocus, 0);
+    }
+  }
+  function disarmVirtualField(el) {
+    if (!el || !isVirtualField(el)) return;
+    el.setAttribute("inputmode", "none");
+    var w = vkWrap(el);
+    if (w) w.classList.remove("armed");
+  }
+  function disarmAllVirtualFields() {
+    $$("[data-vk='field']").forEach(disarmVirtualField);
+  }
+  function wireVirtualKeys() {
+    var onDown = function onDown(e) {
+      var t = e.target;
+      var f = t && t.closest ? t.closest("[data-vk='field']") : null;
+      if (f) {
+        armVirtualField(f);
+        return;
+      }
+      disarmAllVirtualFields();
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("mousedown", onDown, true);
+    document.addEventListener("touchstart", onDown, {
+      capture: true,
+      passive: true
+    });
+    document.addEventListener("focusout", function (e) {
+      var f = e.target;
+      if (!isVirtualField(f)) return;
+      if (f._vkArmedAt && Date.now() - f._vkArmedAt < 450) return;
+      setTimeout(function () {
+        if (document.activeElement !== f) disarmVirtualField(f);
+      }, 0);
+    }, true);
+  }
   function focusEl(el) {
     if (!el) return;
     try {
@@ -9671,7 +9841,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (key === "player") return $("#pvPlay") || $("#pvBack");
     if (key === "detail") return $("#dResume") || $("#dPlay") || $("#detailClose");
     if (key === "maratona") return $("#mList .m-play") || $("#mBody button") || $("#mClose");
-    if (key === "cfg") return $("#cfgBody button:not([disabled])") || $("#cfgClose");
+    if (key === "cfg") return $("#cfgBody .cfgsec-btn.on") || $("#cfgBody button:not([disabled])") || $("#cfgClose");
     if (key === "live-expanded") return $("#stageCard button") || $("#catPrev");
     if (key === "entry") return $("#refCode") || $("#refGo") || $("#entry button");
     if (key === "login") return $("#lgCode") || $("#lgEnter");
@@ -9682,7 +9852,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return $(".who-card") || $("#nav a.on");
   }
   var focusMem = {};
-  var FOCUS_ATTRS = ["data-cid", "data-ch", "data-movie", "data-serie", "data-nav", "data-cfgact", "data-route"];
+  var FOCUS_ATTRS = ["data-cid", "data-ch", "data-movie", "data-serie", "data-nav", "data-cfgact", "data-cfgsec", "data-route"];
   function focusKeyOf(el) {
     if (!el || el === document.body) return "";
     if (el.id) return "#" + el.id;
@@ -9727,7 +9897,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var mem = focusMem[key];
     var el = null;
     if (mem) {
-      if (mem.el && mem.el.isConnected && rootContains(root, mem.el) && isShown(mem.el)) el = mem.el;
+      if (mem.el && mem.el.isConnected && rootContains(root, mem.el) && isShown(mem.el) && focusKeyOf(mem.el) === mem.key) el = mem.el;
       if (!el && mem.key) {
         var s = focusSelector(mem.key);
         var c = s ? $(s, root) : null;
@@ -9766,6 +9936,92 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return Math.max(0, Math.min(a2, b2) - Math.max(a1, b1));
   }
   function moveFocus(dir) {
+    var tbCur = document.activeElement;
+    if (tbCur && tbCur.closest && tbCur.closest(".topbar") && (dir === "left" || dir === "right")) {
+      var tb = tbCur.closest(".topbar");
+      var navLinks = tb.querySelectorAll("#nav a");
+      if (tbCur.closest("#nav") && navLinks.length) {
+        var ni = Array.prototype.indexOf.call(navLinks, tbCur);
+        var nn = navLinks[ni + (dir === "right" ? 1 : -1)];
+        if (nn) {
+          focusEl(nn);
+          return true;
+        }
+      }
+      var brandEl = tb.querySelector(".brand");
+      if (dir === "left" && tbCur.closest("#nav") && tb.querySelector("#nav a") === tbCur && brandEl) {
+        focusEl(brandEl);
+        return true;
+      }
+      if (dir === "right" && tbCur === brandEl && navLinks.length) {
+        focusEl(navLinks[0]);
+        return true;
+      }
+      var railAll = tb.querySelectorAll(".brand, #nav a, #userChip, .icbtn");
+      var rail = [];
+      for (var ri0 = 0; ri0 < railAll.length; ri0++) rail.push(railAll[ri0]);
+      rail = rail.filter(function (e) {
+        return isShown(e) && !e.disabled;
+      });
+      var ri = -1;
+      rail.forEach(function (e, idx) {
+        if (e === tbCur || ri < 0 && e.classList.contains("on") && tbCur.closest("#nav") && e.parentNode === tbCur.closest("#nav")) ri = idx;
+      });
+      if (ri >= 0) {
+        var rn = rail[ri + (dir === "right" ? 1 : -1)];
+        if (rn) {
+          focusEl(rn);
+          return true;
+        }
+        return false;
+      }
+    }
+    if (tbCur && tbCur.closest && tbCur.closest(".topbar") && dir === "down") {
+      var sb = document.querySelector(".searchbar:not(.hidden) .topsearch input, #catalogGrid .card, .hstrip .card, #chlist .ch");
+      if (sb) {
+        focusEl(sb);
+        return true;
+      }
+    }
+    if (tbCur && tbCur.closest && tbCur.closest(".searchbar") && dir === "down") {
+      var below = document.querySelector("#catalogGrid .card, .hstrip .card");
+      if (below) {
+        focusEl(below);
+        return true;
+      }
+    }
+    var cfgScope = $("#liveCfg");
+    var cfgCur = document.activeElement;
+    if (cfgScope && !cfgScope.classList.contains("hidden") && cfgCur && cfgCur.classList && cfgCur.classList.contains("cfgsec-btn")) {
+      var btns = $$(".cfgsec-btn", cfgScope);
+      var bi = btns.indexOf(cfgCur);
+      var panelEl = cfgScope.querySelector(".cfgsec-panel");
+      var firstIn = panelEl && panelEl.querySelector("button:not([disabled]), input:not([type='hidden'])");
+      if (dir === "right" && firstIn) {
+        focusEl(firstIn);
+        return true;
+      }
+
+      if (dir === "down" && bi >= 0 && bi + 1 < btns.length) {
+        focusEl(btns[bi + 1]);
+        return true;
+      }
+      if (dir === "down" && firstIn) {
+        focusEl(firstIn);
+        return true;
+      }
+      if (dir === "up" && bi > 0) {
+        focusEl(btns[bi - 1]);
+        return true;
+      }
+    }
+    if (cfgScope && !cfgScope.classList.contains("hidden") && dir === "left" && cfgCur && cfgCur.closest && cfgCur.closest(".cfgsec-panel")) {
+      var backBtn = cfgScope.querySelector(".cfgsec-btn.on");
+      if (backBtn) {
+        focusEl(backBtn);
+        return true;
+      }
+    }
     var root = scopeRoot();
     var rects = new Map();
     var items = navItems(root, rects);
@@ -10019,7 +10275,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var key = typeof e.key === "string" ? e.key : "";
       var code = e.keyCode || e.which || 0;
       var keyId = e.keyIdentifier || "";
-      var editable = tag === "TEXTAREA" || e.target && e.target.isContentEditable === true || tag === "INPUT" && !/^(checkbox|radio|range|button|submit|reset)$/i.test(e.target && e.target.type || "text");
+      var editable = tag === "TEXTAREA" || e.target && e.target.isContentEditable === true || tag === "INPUT" && !/^(checkbox|radio|range|button|submit|reset)$/i.test(e.target && e.target.type || "text") && !(isVirtualField(e.target) && !vkArmed(e.target));
       var isField = /INPUT|TEXTAREA|SELECT/.test(tag) || editable;
       var back = key === "Backspace" || key === "BrowserBack" || key === "GoBack" || key === "Back" || key === "Escape" || key === "XF86Back" || code === 8 || code === 461 || code === 10009 || code === 4;
       if (back) {
@@ -10044,6 +10300,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var ok = key === "Enter" || key === "Select" || key === "Accept" || key === "OK" || keyId === "Enter" || code === 13 || code === 23 || code === 66;
       if (ok) {
         setTvMode();
+        var af = document.activeElement;
+        if (af && isVirtualField(af) && !vkArmed(af)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          armVirtualField(af);
+          return;
+        }
+        if (af && af.tagName === "INPUT" && /^(checkbox|radio)$/i.test(af.type || "")) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          af.checked = af.type === "radio" ? true : !af.checked;
+          af.dispatchEvent(new Event("change", { bubbles: true }));
+          return;
+        }
         if (isField) return;
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -10229,6 +10499,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     wireDPad();
     wirePad();
     wireMouseDetect();
+    wireVirtualKeys();
   }
   window.ncNativeClosed = function () {
     if (!live.external) return;
