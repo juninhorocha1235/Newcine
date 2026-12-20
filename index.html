@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-19.1" name="nc-build"/>
-<meta content="1.0.20" name="nc-version"/>
+<meta content="2026-12-20.1" name="nc-build"/>
+<meta content="1.0.21" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1071,7 +1071,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.20.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.21.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -4927,6 +4927,32 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (h === "live" || h === "movies" || h === "series" || h === "continue") return h;
     return "";
   }
+  var moviesLoadStarted = false;
+  var featuredRequested = false;
+  function ensureSeriesData() {
+    if (state.ready.series) return;
+    loadSeries().catch(function () {});
+  }
+  function ensureMoviesData() {
+    if (moviesLoadStarted || state.movies.loading || state.movies.items.length) return;
+    moviesLoadStarted = true;
+    loadMovies(true).then(function () {
+      if (state.route === "movies") renderCatalog("movies");
+    }).catch(function () {}).then(function () {
+      if (!state.movies.items.length && !state.movies.done) moviesLoadStarted = false;
+    });
+  }
+  function ensureFeaturedData() {
+    if (featuredRequested || state.featured) return;
+    featuredRequested = true;
+    loadFeatured().then(function () {
+      if (!state.featured) featuredRequested = false;
+      if (state.query) return;
+      if (state.route === "series") renderCatalog("series");else if (state.route === "movies") renderCatalog("movies");
+    }).catch(function () {
+      featuredRequested = false;
+    });
+  }
   function setRoute() {
     overlayGuard = 0;
     skipPop = 0;
@@ -4957,6 +4983,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (state.route === "live") {
       ensureEpg();
       loadStatus();
+    } else if (state.route === "series") {
+      ensureSeriesData();
+      ensureFeaturedData();
+    } else if (state.route === "movies") {
+      ensureMoviesData();
+      ensureFeaturedData();
     }
     render();
     renderAuthUI();
@@ -5150,6 +5182,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function renderCatalog(kind) {
     catalogKind = kind;
     var isMovies = kind === "movies";
+    if (isMovies) ensureMoviesData();else ensureSeriesData();
+    ensureFeaturedData();
     if (!isMovies && !state.ready.series) {
       if (state.seriesError) {
         app.innerHTML = '<div class="empty-state">Não foi possível carregar as séries.<br><button id="seriesRetry" type="button" style="margin-top:14px;padding:10px 18px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;font:inherit;cursor:pointer">Tentar novamente</button></div>';
@@ -5167,7 +5201,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (isLegacyUi()) searchMoviesRemote(state.query);else if (!state.movies.all && !state.movies.allLoading && !state.movies.allError) loadAllMovies();
     }
     var items = catalogBase();
-    if (!isMovies) state.seriesShown = SERIES_PAGE;
+    if (!isMovies && !app.getAttribute("data-cat-ids")) state.seriesShown = SERIES_PAGE;
     var capped = isMovies && q && items.length > SEARCH_MAX;
     var visible = isMovies ? q ? items.slice(0, SEARCH_MAX) : items : items.slice(0, state.seriesShown);
     var hasMore = isMovies ? !q && !state.movies.done : visible.length < items.length;
@@ -5253,7 +5287,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         (keepImgs[src] || (keepImgs[src] = [])).push(im);
       }
     });
-    app.innerHTML = '<div class="section-title"><h1>' + (isMovies ? "Filmes" : "Séries") + '</h1><span class="count" id="countLabel">' + countTxt + "</span></div>" + rows + '<div class="subhead"><h2>' + (q ? "Resultados" : "Todos") + '</h2><span class="count" id="countLabel2">' + items.length + '</span></div>' + '<div class="grid" id="catalogGrid">' + cards + "</div>" + '<div class="sentinel" id="sentinel">' + sentinelText + "</div>" + (!items.length && !(isMovies && q && (state.movies.searchLoading || !isLegacyUi() && !state.movies.all)) ? '<div class="empty-state">Nada encontrado.</div>' : "");
+    var catLoading = items.length === 0 && (state.movies.loading || isMovies && q && (state.movies.searchLoading || !isLegacyUi() && !state.movies.all));
+    app.innerHTML = '<div class="section-title"><h1>' + (isMovies ? "Filmes" : "Séries") + '</h1><span class="count" id="countLabel">' + countTxt + "</span></div>" + rows + '<div class="subhead"><h2>' + (q ? "Resultados" : "Todos") + '</h2><span class="count" id="countLabel2">' + items.length + '</span></div>' + '<div class="grid" id="catalogGrid">' + cards + "</div>" + '<div class="sentinel" id="sentinel">' + sentinelText + "</div>" + (!items.length && !catLoading ? '<div class="empty-state">Nada encontrado.</div>' : "");
     $$("#catalogGrid .poster img, .hstrip .poster img", app).forEach(function (im) {
       var src = im.getAttribute("src") || "";
       var olds = keepImgs[src];
@@ -5556,16 +5591,37 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
     }
     var keepToggleFocus = document.activeElement && document.activeElement.id === "epgToggle";
+    if (!card._epgBind) {
+      card._epgBind = true;
+      card.addEventListener("click", function (ev) {
+        var t = ev.target && ev.target.closest ? ev.target.closest("#epgToggle") : null;
+        if (!t) return;
+        state.epgOpen = !state.epgOpen;
+        renderEpgCard(state.currentChannel);
+        if (tvMode) {
+          var nb = $("#epgToggle");
+          if (nb) focusEl(nb);
+        }
+      });
+    }
     card.innerHTML = html;
-    var btn = $("#epgToggle");
-    if (keepToggleFocus && btn) focusEl(btn);
-    if (btn) btn.addEventListener("click", function () {
-      state.epgOpen = !state.epgOpen;
+    if (keepToggleFocus) {
+      var btn = $("#epgToggle");
+      if (btn) focusEl(btn);
+    }
+  }
+  var epgCardRaf = 0;
+  function renderEpgCardLater(ch) {
+    if (!ch) {
       renderEpgCard(ch);
-      if (tvMode) {
-        var nb = $("#epgToggle");
-        if (nb) focusEl(nb);
-      }
+      return;
+    }
+    var targetId = ch.id;
+    if (epgCardRaf) cancelAnimationFrame(epgCardRaf);
+    epgCardRaf = requestAnimationFrame(function () {
+      epgCardRaf = 0;
+      if (state.route !== "live" || !state.currentChannel || state.currentChannel.id !== targetId) return;
+      renderEpgCard(state.currentChannel);
     });
   }
   function bindLive() {
@@ -6038,7 +6094,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       name: c.name || "",
       id: c.id || ""
     });
-    loadNotifications();
     live.userMuted = false;
     if (live.video) {
       live.video.muted = false;
@@ -6046,19 +6101,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       syncLiveMute();
     }
     state.currentChannel = c;
-    $$("#chlist .ch").forEach(function (x) {
-      return x.classList.toggle("on", x.dataset.ch === c.id);
+    $$("#chlist .ch.on").forEach(function (x) {
+      if (x.getAttribute("data-ch") !== String(c.id)) x.classList.remove("on");
     });
+    var newRow = $('#chlist .ch[data-ch="' + String(c.id).replace(/"/g, '\\"') + '"]');
+    if (newRow) newRow.classList.add("on");
     var name = $("#luiName");
     if (name) name.textContent = c.name;
     var sn = $("#stageName");
     if (sn) sn.textContent = c.name;
     var empty = $("#stageEmpty");
     if (empty) {
-      empty.textContent = "Escolha um canal na lista para começar";
       empty.classList.add("hidden");
     }
-    renderEpgCard(c);
+    renderEpgCardLater(c);
     syncLiveFav();
     live.sources = pickLiveSources(c);
     live.idx = 0;
@@ -6067,6 +6123,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     live.noVideoChecked = false;
     live.channelAt = Date.now();
     live.startedAt = live.channelAt;
+    showOverlay(true);
+    trySource();
     if (!live.sources.length) {
       showOverlay(false);
       toast("Este canal só tem fonte DASH (.mpd), não suportada no navegador.", "err");
@@ -6074,8 +6132,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     var probeId = ++liveProbeSeq;
     var liveContext = { name: c.name || "", id: c.id || "" };
-    showOverlay(true);
-    trySource();
     preflightSources(live.sources.slice(), "live", liveContext, 1200, function (ordered) {
       if (probeId !== liveProbeSeq || state.currentChannel !== c || state.route !== "live") return;
       var cur = live.sources[live.idx];
@@ -9483,9 +9539,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function isShown(el) {
     if (!el || !el.isConnected) return false;
+    if (el.closest && el.closest(".hidden")) return false;
     var st = getComputedStyle(el);
     if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) return false;
-    if (el.closest(".hidden")) return false;
     var r = el.getBoundingClientRect();
     return r.width > 3 && r.height > 3;
   }
@@ -9506,6 +9562,30 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         el.focus();
       } catch (e2) {}
     }
+    scrollElIntoView(el);
+  }
+  function scrollElIntoView(el) {
+    try {
+      var r = el.getBoundingClientRect();
+      var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+      var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+      var need = r.top < 0 || r.left < 0 || r.bottom > vh || r.right > vw;
+      if (!need) {
+        var p = el.parentElement;
+        while (p && p !== document.body && p !== document.documentElement) {
+          var oy = getComputedStyle(p).overflowY;
+          if (oy === "auto" || oy === "scroll") {
+            var pr = p.getBoundingClientRect();
+            if (r.top < pr.top || r.bottom > pr.bottom) {
+              need = true;
+              break;
+            }
+          }
+          p = p.parentElement;
+        }
+      }
+      if (!need) return;
+    } catch (e) {}
     try {
       el.scrollIntoView({
         block: "nearest",
@@ -9558,7 +9638,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (login && !login.classList.contains("hidden")) return login;
     return document;
   }
-  function navItems(root) {
+  function navItems(root, rects) {
     var sel = 'a[href],button,input,select,textarea,summary,[role="button"],[tabindex]:not([tabindex="-1"]),.card,.ch,.who-card,.ep-btn';
     var seen = new Set(),
       out = [];
@@ -9571,7 +9651,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (el.getAttribute("aria-hidden") === "true") return;
       if (el.tagName === "INPUT" && el.type === "hidden") return;
       if (el.tagName === "VIDEO" || el.tagName === "AUDIO") return;
-      if (!isShown(el)) return;
+      if (el.closest && el.closest(".hidden")) return;
+      var st = getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) return;
+      var r = el.getBoundingClientRect();
+      if (r.width <= 3 || r.height <= 3) return;
+      if (rects) rects.set(el, r);
       out.push(el);
     });
     return out;
@@ -9678,13 +9763,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function moveFocus(dir) {
     var root = scopeRoot();
-    var items = navItems(root);
+    var rects = new Map();
+    var items = navItems(root, rects);
     if (!items.length) return false;
     var cur = document.activeElement;
-    if (!cur || cur === document.body || !rootContains(root, cur) || !isShown(cur) || !items.includes(cur)) {
+    if (!cur || cur === document.body || !rootContains(root, cur) || !items.includes(cur)) {
       if (!restoreFocus(scopeKey())) return false;
       cur = document.activeElement;
-      if (!cur || !items.includes(cur) || !isShown(cur)) return true;
+      if (!cur || !items.includes(cur)) return true;
     }
     var cr = cur.getBoundingClientRect();
     var ccx = cr.left + cr.width / 2,
@@ -9696,8 +9782,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
         var el = _step3.value;
         if (el === cur || el.contains(cur) || cur.contains(el)) continue;
-        var r = el.getBoundingClientRect();
-        if (r.width < 2 || r.height < 2) continue;
+        var r = rects.get(el);
+        if (!r || r.width < 2 || r.height < 2) continue;
         var dx = r.left + r.width / 2 - ccx;
         var dy = r.top + r.height / 2 - ccy;
         var primary = void 0,
@@ -10159,7 +10245,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _startApp() {
     _startApp = _asyncToGenerator(_regenerator().m(function _callee57() {
-      var refresh, _t57;
+      var _t57;
       return _regenerator().w(function (_context60) {
         while (1) switch (_context60.p = _context60.n) {
           case 0:
@@ -10186,13 +10272,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 5:
             render();
             setRoute();
-            refresh = function refresh() {
-              if (!state.route) render();else if (state.route === "series") renderCatalog("series");else if (state.route === "movies") renderCatalog("movies");
-            };
-            loadSeries().then(refresh).catch(function () {});
-            loadMovies(true).then(refresh).catch(function () {});
-            loadFeatured().then(refresh).catch(function () {});
-            setTimeout(prefetchAllMovies, tvMode ? 8000 : 900);
             startNotifications();
             _context60.n = 6;
             return loadStatus();
