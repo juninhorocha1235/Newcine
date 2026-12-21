@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-21.2" name="nc-build"/>
-<meta content="1.0.24" name="nc-version"/>
+<meta content="2026-12-21.3" name="nc-build"/>
+<meta content="1.0.25" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1095,7 +1095,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.24.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.25.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -6252,6 +6252,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       localStorage.setItem(LS_CODEC, JSON.stringify(m));
     } catch (e) {}
   }
+  function clearBadCodecs() {
+    try {
+      var m = codecMap();
+      var changed = false;
+      Object.keys(m).forEach(function (k) {
+        if (m[k] === "bad") {
+          delete m[k];
+          changed = true;
+        }
+      });
+      if (changed) localStorage.setItem(LS_CODEC, JSON.stringify(m));
+    } catch (e) {}
+  }
   function orderByCodec(list) {
     var m = codecMap();
     var rank = function rank(u) {
@@ -6294,7 +6307,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       m = Object.assign({}, m);
       m[preferred] = st.codec;
     }
-    var prefHevc = !!(preferred && (m[preferred] === "hevc" || m[preferred] === "bad"));
+    // "bad" local é só uma pista de falha de reprodução, não prova de codec:
+    // um servidor que acabou de confirmar a fonte como preferida (playUrl)
+    // invalida essa pista (ex.: HEVC marcado por engano em outra TV).
+    if (preferred && m[preferred] === "bad" && st.codec === "h264") {
+      m = Object.assign({}, m);
+      delete m[preferred];
+    }
+    // "bad" é falha de reprodução (não prova de codec): não pode demover a
+    // fonte que o servidor gravou como playUrl. Só HEVC confirmado demove.
+    var prefHevc = !!(preferred && m[preferred] === "hevc");
     if (prefHevc) {
       preferred = "";
     }
@@ -6994,10 +7016,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (!bad(live.sources[cand])) { j = cand; break; }
     }
     if (j < 0 && n > 1) {
-      // Todas as outras já falharam por codec: tenta de novo a fonte atual
-      // (recarregar do vivo) em vez de entrar numa fonte HEVC inutilizável.
-      j = live.idx;
-      live.srcReloads = 0;
+      // Todas as fontes restantes marcadas bad/hevc: limpa "bad" (falha de
+      // reprodução não é permanente) e tenta a próxima fonte válida. Só
+      // evita entrar se ela for HEVC confirmado (bad/HEVC é descartado).
+      var allHevc = live.sources.every(function (u) { return m[u] === "hevc"; });
+      if (allHevc) {
+        j = live.idx;
+      } else {
+        clearBadCodecs();
+        for (var k2 = 1; k2 < n; k2++) {
+          var cand2 = (live.idx + k2) % n;
+          if (live.sources[cand2] !== live.sources[live.idx] && codecMap()[live.sources[cand2]] !== "hevc") { j = cand2; break; }
+        }
+        if (j < 0) j = live.idx;
+        live.srcReloads = 0;
+      }
     }
     if (j >= 0 && (j !== live.idx || n > 1)) {
       live.idx = j;
