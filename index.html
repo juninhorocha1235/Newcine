@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-20.4" name="nc-build"/>
-<meta content="1.0.22" name="nc-version"/>
+<meta content="2026-12-21.1" name="nc-build"/>
+<meta content="1.0.23" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1095,7 +1095,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.22.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.23.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -1229,6 +1229,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     noVideoChecked: false,
     startedAt: 0,
     channelAt: 0,
+    srcReloads: 0,
+    srcReloaded: false,
+    prefetchTimer: 0,
     vcTimer: 0,
     external: false,
     stats: 0,
@@ -5719,6 +5722,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     v.addEventListener("playing", function () {
       live.ok = true;
+      live.srcReloads = 0;
       clearTimeout(live.watchdog);
       setStatus("live");
       showOverlay(false);
@@ -6158,6 +6162,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     syncLiveFav();
     live.sources = pickLiveSources(c);
     live.idx = 0;
+    live.srcReloads = 0;
+    live.srcReloaded = false;
     live.noVideoSignal = false;
     live.hevcConfirmed = false;
     live.noVideoChecked = false;
@@ -6170,17 +6176,28 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       toast("Este canal só tem fonte DASH (.mpd), não suportada no navegador.", "err");
       return;
     }
+    // O pré-teste roda depois que a fonte principal já está tocando (ou após 4s),
+    // para não disputar rede com o primeiro segmento nem atrasar o play.
     var probeId = ++liveProbeSeq;
     var liveContext = { name: c.name || "", id: c.id || "" };
-    preflightSources(live.sources.slice(), "live", liveContext, 1200, function (ordered) {
+    clearTimeout(live.prefetchTimer);
+    live.prefetchTimer = setTimeout(function () {
       if (probeId !== liveProbeSeq || state.currentChannel !== c || state.route !== "live") return;
-      var cur = live.sources[live.idx];
-      if (!cur) return;
-      live.sources = [cur].concat(ordered.filter(function (u) {
-        return u !== cur;
-      }));
-      live.idx = 0;
-    });
+      var cur0 = live.sources[live.idx];
+      var rest = live.sources.filter(function (u) {
+        return u !== cur0;
+      });
+      if (!rest.length) return;
+      preflightSources(rest, "live", liveContext, 2500, function (ordered) {
+        if (probeId !== liveProbeSeq || state.currentChannel !== c || state.route !== "live") return;
+        var cur = live.sources[live.idx];
+        if (!cur) return;
+        live.sources = [cur].concat(ordered.filter(function (u) {
+          return u !== cur;
+        }));
+        live.idx = 0;
+      });
+    }, 4000);
   }
   function isLegacyUi() {
     try {
@@ -6273,25 +6290,27 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     // O servidor confirma codec lendo o PMT do primeiro segmento. Se ele marcou
     // hevc, não grava a fonte como preferida (playUrl), mas se ainda vier assim
     // o cliente não pode colocá-la na frente de uma H.264 já conhecida.
-    var prefHevc = !!(preferred && (m[preferred] === "hevc" || m[preferred] === "bad"));
-    if (prefHevc) {
-      preferred = "";
-    } else if (preferred && (st.codec === "h264" || st.codec === "hevc") && !m[preferred]) {
+    if (preferred && (st.codec === "h264" || st.codec === "hevc") && !m[preferred]) {
       m = Object.assign({}, m);
       m[preferred] = st.codec;
     }
+    var prefHevc = !!(preferred && (m[preferred] === "hevc" || m[preferred] === "bad"));
+    if (prefHevc) {
+      preferred = "";
+    }
     var stCodec = String(st && st.codec || "");
-    var prefKnown = m[preferred] || stCodec;
+    var prefKnown = preferred ? (m[preferred] || stCodec) : "";
     // Fonte preferida sem codec confirmado não pode passar na frente de uma
     // H.264 já conhecida (nem quando o servidor a gravou antes do PMT).
     if (preferred && !prefKnown && raw.some(function (u) { return u !== preferred && m[u] === "h264"; })) {
       preferred = "";
     }
+    var legacy = isLegacyUi();
     var rankUrl = function rankUrl(u) {
       if (preferred && u === preferred) return -1;
       if (u !== preferred && m[u] === "h264") return 0;
-      if (m[u] === "bad" || m[u] === "hevc") return 3;
-      if (/live\.lixe\.net/i.test(u)) return 2;
+      if (m[u] === "bad" || m[u] === "hevc") return 4;
+      if (/live\.lixe\.net/i.test(u)) return legacy ? 4 : 2;
       if (/error\.txt(\?|#|$)/i.test(u)) return 1;
       return 1;
     };
@@ -6327,9 +6346,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       cfg.startLevel = 0;
       cfg.startFragPrefetch = false;
       cfg.backBufferLength = isLive ? 10 : 16;
-      cfg.maxBufferLength = isLive ? 12 : 18;
-      cfg.maxMaxBufferLength = isLive ? 20 : 26;
-      cfg.maxBufferSize = 16 * 1000 * 1000;
+      // Segmentos de 10s/3MB: folga para não esvaziar o buffer a cada troca.
+      cfg.maxBufferLength = isLive ? 20 : 18;
+      cfg.maxMaxBufferLength = isLive ? 32 : 26;
+      cfg.maxBufferSize = 24 * 1000 * 1000;
       cfg.manifestLoadingTimeOut = isLive ? 6000 : 8000;
       cfg.manifestLoadingMaxRetry = 2;
       cfg.levelLoadingTimeOut = isLive ? 6000 : 8000;
@@ -6338,12 +6358,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       cfg.fragLoadingMaxRetry = 2;
     }
     if (isLive) {
-      cfg.liveSyncDurationCount = legacy ? 2.5 : 2;
+      // Inicia mais perto da borda ao vivo: com segmentos de 10s, 1.5 reduz o
+      // tempo até o primeiro quadro sem abrir mão de um segmento de folga.
+      cfg.liveSyncDurationCount = legacy ? 2.5 : 1.5;
       cfg.liveMaxLatencyDurationCount = legacy ? 6 : 4;
       cfg.maxLiveSyncPlaybackRate = legacy ? 1.1 : 1.04;
-      cfg.highBufferWatchdogPeriod = legacy ? 2 : 1.5;
-      cfg.nudgeMaxRetry = 4;
-      cfg.nudgeOffset = 0.2;
+      cfg.highBufferWatchdogPeriod = legacy ? 3 : 2.5;
+      // Nudge move o currentTime e provoca salto/quadro preto na TV além de
+      // mascarar stall real; uma tentativa curta evita piscadas repetidas.
+      cfg.nudgeMaxRetry = 1;
+      cfg.nudgeOffset = 0.15;
+      cfg.maxBufferHole = legacy ? 0.5 : 0.35;
+      // Canais live com segmentos longos ganham mais folga de buffer.
+      cfg.maxBufferLength = legacy ? 24 : 20;
+      cfg.maxMaxBufferLength = legacy ? 40 : 32;
+      cfg.maxBufferSize = (legacy ? 40 : 32) * 1000 * 1000;
     }
     return cfg;
   }
@@ -6382,6 +6411,28 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
     } catch (e) {}
   }
+  function liveCodecForUrl(url) {
+    var m = codecMap();
+    var st = state.currentChannel && state.currentChannel.status || null;
+    if (st && st.playUrl === url && (st.codec === "h264" || st.codec === "hevc")) return st.codec;
+    return m[url] === "h264" || m[url] === "hevc" ? m[url] : "";
+  }
+  function markLiveFrameOk(url) {
+    // Se o manifesto/PMT já confirmou HEVC, um frame decodificado não deve
+    // sobrescrever o codec (em SAPHI o fallback de UI pode reportar h264 falso).
+    var known = liveCodecForUrl(url);
+    var kind = known === "hevc" || live.hevcConfirmed ? "hevc" : "h264";
+    markCodec(url, kind);
+    diagEvent("live", {
+      event: "codec",
+      name: liveName(),
+      id: liveId(),
+      url: url,
+      protocol: diagProtocol(url),
+      codec: kind,
+      srcIndex: live.idx + 1
+    });
+  }
   function armFrameProbe(v, gen, url, onNoVideo) {
     clearInterval(live.vcTimer);
     live.vcTimer = 0;
@@ -6393,16 +6444,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           return;
         }
         if (v.videoWidth > 0 && v.videoHeight > 0) {
-          markCodec(url, "h264");
-          diagEvent("live", {
-            event: "codec",
-            name: liveName(),
-            id: liveId(),
-            url: url,
-            protocol: diagProtocol(url),
-            codec: "h264",
-            srcIndex: live.idx + 1
-          });
+          markLiveFrameOk(url);
           clearInterval(live.vcTimer);
           live.vcTimer = 0;
         }
@@ -6434,16 +6476,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         return;
       }
       if (frames > 0 || v.videoWidth > 0) {
-        markCodec(url, "h264");
-        diagEvent("live", {
-          event: "codec",
-          name: liveName(),
-          id: liveId(),
-          url: url,
-          protocol: diagProtocol(url),
-          codec: "h264",
-          srcIndex: live.idx + 1
-        });
+        markLiveFrameOk(url);
         clearInterval(live.vcTimer);
         live.vcTimer = 0;
         return;
@@ -6627,13 +6660,54 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       // recuperam com startLoad; troca de fonte na hora (sem esperar timeout).
       var hard = et === NETWORK && /manifestLoadError|manifestLoadTimeOut|manifestParsingError|levelLoadError|levelEmptyError|levelLoadTimeOut/i.test(det);
       if (hard) {
-        markCodec(url, "bad");
+        // Falha de rede/HTTP não prova codec incompatível: não marcar a fonte
+        // como "bad" permanentemente (senão uma oscilação demove a H.264 estável).
         return failNow(errType, errDetail);
       }
       if (et === MEDIA) {
+        // Stall de buffer/throughput não é erro de codec: reinicia o pipeline
+        // (startLoad/recoverMediaError) e só troca de fonte se persistir. Marcar
+        // a fonte H.264 como "bad" aqui derrubava o canal para a fonte HEVC.
+        if (/bufferStalledError/i.test(det)) {
+          if (medTries < 3) {
+            medTries++;
+            setTimeout(function () {
+              if (gen !== live.gen) return;
+              // recoverMediaError desliga/religa o vídeo e gera quadro preto na TV;
+              // para stall de throughput basta retomar a carga do buffer.
+              try {
+                hls.startLoad(-1);
+              } catch (err) {}
+              try {
+                v.play().catch(function () {});
+              } catch (err) {}
+            }, 500 * medTries);
+            return;
+          }
+          if (live.srcReloads < 2) {
+            live.srcReloads++;
+            diagEvent("live", {
+              event: "stall",
+              name: liveName(),
+              id: liveId(),
+              url: url,
+              protocol: diagProtocol(url),
+              codec: diagCodec(url),
+              error: "Buffer esvaziou; recarregando a mesma fonte (" + live.srcReloads + "/2)",
+              srcIndex: live.idx + 1
+            });
+            try {
+              live.hls = null;
+              hls.destroy();
+            } catch (err) {}
+            trySource();
+            return;
+          }
+          return failNow(errType, errDetail);
+        }
         // Erro de parsing/decodificação (ex.: HEVC sem suporte) é irrecuperável:
         // parte imediatamente para outra fonte, sem recoverMediaError lento.
-        if (/fragParsingError|bufferAddCodecError|bufferIncompatibleCodecsError|bufferAppendError|bufferStalledError|fragDecryptError/i.test(det)) {
+        if (/fragParsingError|bufferAddCodecError|bufferIncompatibleCodecsError|bufferAppendError|fragDecryptError/i.test(det)) {
           markCodec(url, "bad");
           return failNow(errType, errDetail);
         }
@@ -6662,7 +6736,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }, 300 * netTries);
         return;
       }
-      if (et === NETWORK || (et === OTHER && /internalException/i.test(det))) markCodec(url, "bad");
       failNow(errType, errDetail);
     });
     var finished = false;
@@ -6833,7 +6906,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 if (isHls && live.hevcConfirmed) showHevcUnsupported();else nextSource();
               });
             }
-            var stallMs = isLegacyUi() ? 9000 : 12000;
+            var stallMs = isLegacyUi() ? 14000 : 16000;
             live.watchdog = setTimeout(function () {
               if (live.external) return;
               if (gen !== live.gen || live.ok || v.currentTime >= 0.6) return;
@@ -6912,8 +6985,23 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     document.addEventListener("keydown", _fn, true);
   }
   function nextSource() {
-    if (live.idx + 1 < live.sources.length) {
-      live.idx++;
+    var m = codecMap();
+    var bad = function bad(u) { return m[u] === "bad" || m[u] === "hevc"; };
+    var n = live.sources.length;
+    var j = -1;
+    for (var k = 1; k < n; k++) {
+      var cand = (live.idx + k) % n;
+      if (!bad(live.sources[cand])) { j = cand; break; }
+    }
+    if (j < 0 && n > 1) {
+      // Todas as outras já falharam por codec: tenta de novo a fonte atual
+      // (recarregar do vivo) em vez de entrar numa fonte HEVC inutilizável.
+      j = live.idx;
+      live.srcReloads = 0;
+    }
+    if (j >= 0 && (j !== live.idx || n > 1)) {
+      live.idx = j;
+      live.srcReloads = 0;
       trySource();
     } else {
       diagEvent("live", {
@@ -6964,17 +7052,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         if (v.readyState >= 2) showOverlay(false);
         return;
       }
-      // Alguns canais HLS entregam segmentos longos. Não reiniciar a fonte por pequenas pausas.
+      // Alguns canais HLS entregam segmentos longos (10s). Não reiniciar a fonte
+      // por pausas curtas; só age após ~2 intervalos sem avanço real.
       if (Date.now() - lastProg < 12000) return;
       lastProg = Date.now();
       tries++;
       showOverlay(true);
       if (live.hls) {
         try {
-          if (tries === 1) live.hls.startLoad(-1);
-          else live.hls.recoverMediaError();
+          live.hls.startLoad(-1);
         } catch (e) {
-          try { live.hls.startLoad(-1); } catch (e2) {}
+          try { live.hls.startLoad(); } catch (e2) {}
         }
       } else {
         try { v.play().catch(function () {}); } catch (e) {}
@@ -6984,7 +7072,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         // Avança para outra fonte em vez de reiniciar repetidamente a mesma URL.
         nextSource();
       }
-    }, 5000);
+    }, 6000);
   }
   function liveStallRecover() {
     var v = live.video;
@@ -7046,6 +7134,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     live.gen++;
     clearTimeout(live.watchdog);
     clearInterval(live.monitor);
+    clearTimeout(live.prefetchTimer);
+    live.prefetchTimer = 0;
     live.monitor = 0;
     clearTimeout(live.retry);
     live.retry = 0;
@@ -7690,16 +7780,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         if (/error\.txt(\?|#|$)/i.test(u)) return 1;
         return 0;
       };
-      var legacyRank = isLegacyUi();
       var ordered = results.slice().sort(function (a, b) {
         var rank = { ok: 0, unknown: 1, fail: 2 };
         var ca = crank(a.url);
         var cb = crank(b.url);
         var pa = pref(a.url);
         var pb = pref(b.url);
-        // SAPHI não decodifica HEVC: aí o codec vale antes do resultado do pré-teste.
-        if (legacyRank && ca !== cb) return ca - cb;
-        return rank[a.status] - rank[b.status] || pa - pb || ca - cb || a.index - b.index;
+        // Codec confirmado (H.264 antes de HEVC/bad) vale antes do pré-teste:
+        // uma fonte HEVC que passou no teste não pode vencer uma H.264 inconclusiva.
+        if (ca !== cb) return ca - cb;
+        return rank[a.status] - rank[b.status] || pa - pb || a.index - b.index;
       });
       if (ordered.length) {
         var chosen = ordered[0];

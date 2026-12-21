@@ -569,38 +569,55 @@ async function withHost(url, fn) {
 }
 
 async function probeSegment(mediaUrl, playlistText) {
-  const segs = String(playlistText || "").split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith("#"));
+  const lines = String(playlistText || "").split(/\r?\n/).map((s) => s.trim());
+  const segs = lines.filter((s) => s && !s.startsWith("#"));
   if (!segs.length) return { ok: false, reason: "sem segmentos" };
+  let segDur = 0;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = /^#EXTINF:([0-9.]+)/i.exec(lines[i]);
+    if (m) { segDur = Number(m[1]) || 0; break; }
+  }
   let su = "";
   try { su = new URL(segs[segs.length - 1], mediaUrl).toString(); } catch (e) { return { ok: false, reason: "segmento invalido" }; }
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), Math.min(PROBE_TIMEOUT, 8000));
+  const t = setTimeout(() => ctrl.abort(), Math.min(PROBE_TIMEOUT, 12000));
+  const started = Date.now();
   try {
     const r = await withHost(su, () => fetch(su, { headers: { "user-agent": PROBE_UA, accept: "*/*" }, signal: ctrl.signal, redirect: "follow" }));
     if (!r.ok) return { ok: false, unknown: !r.status || r.status >= 500 || r.status === 408 || [401, 403, 429, 451].includes(r.status), reason: "segmento HTTP " + r.status };
     if (/text\/html/i.test(r.headers.get("content-type") || "")) return { ok: false, reason: "segmento invalido" };
     const ct = String(r.headers.get("content-type") || "").toLowerCase();
-    let codec = "";
+    let codec = "", size = 0;
     if (r.body) {
-      const isTs = /mp2t|mpegts/i.test(ct) || /\/(index\.m3u8|chunklist\.m3u8)?(\?|$)/i.test(mediaUrl) || /\.ts(\?|#|$)/i.test(su);
-      if (isTs) {
-        try {
-          const reader = r.body.getReader();
-          const parts = [];
-          let size = 0;
-          while (size < 131072) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            parts.push(Buffer.from(value)); size += value.length;
+      // CDNs como a cloudfront servem TS com content-type image/png e extensao .png;
+      // nao confiar so em content-type/extensao: guardar sempre o inicio e detectar TS
+      // pelo sync 0x47 no proprio conteudo.
+      const mayTs = /mp2t|mpegts/i.test(ct) || /\.ts(\?|#|$)/i.test(su) || !/^(video|audio)\//i.test(ct);
+      try {
+        const reader = r.body.getReader();
+        const head = [];
+        let headLen = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.length;
+          if (mayTs && headLen < 131072) {
+            const part = Buffer.from(value);
+            head.push(part);
+            headLen += part.length;
           }
-          try { reader.cancel(); } catch (e) {}
-          codec = tsVideoCodec(Buffer.concat(parts));
-        } catch (e) {}
-      } else {
-        try { r.body.getReader().cancel(); } catch (e) {}
-      }
+          if (size >= 8 * 1024 * 1024) { try { reader.cancel(); } catch (e) {} break; }
+        }
+        if (mayTs && headLen) codec = tsVideoCodec(Buffer.concat(head));
+      } catch (e) {}
     }
-    return { ok: true, codec };
+    const durMs = Math.max(1, Date.now() - started);
+    // Taxa em MB/s (não Mbps). "slow" = o segmento demora mais que a própria duração
+    // para baixar (não sustenta o tempo real); assim CDNs com segmentos de 10s/1-2MB
+    // não são penalizadas só por terem taxa menor que a de segmentos curtos de 3s.
+    const mbs = size > 0 ? size / 1048576 / (durMs / 1000) : 0;
+    const slow = mbs > 0 && (segDur > 0 ? durMs / 1000 > segDur * 0.85 : mbs < 0.5);
+    return { ok: true, codec, size, durMs, mbs, segDur, slow };
   } catch (e) {
     return { ok: false, unknown: true, reason: "segmento " + (e.message || "falhou") };
   } finally { clearTimeout(t); }
@@ -635,7 +652,8 @@ async function probeSource(url) {
     }
     const seg = await probeSegment(mediaUrl, mediaText);
     if (!seg.ok) return { ok: false, unknown: !!seg.unknown, reason: seg.reason };
-    if (!codec && seg.codec) codec = seg.codec;
+    if (seg.codec === "h264" || !codec) codec = seg.codec || codec;
+    return { ok: true, kind, url, codec, mbs: seg.mbs || 0, segDur: seg.segDur || 0, slow: !!seg.slow };
   }
   return { ok: true, kind, url, codec };
 }
@@ -643,8 +661,18 @@ async function probeSource(url) {
 function channelSources(c) {
   const all = [c && c.url].concat(((c && c.fontes) || []).map((f) => f.url)).filter(Boolean);
   const uniq = Array.from(new Set(all));
-  const score = (u) => (/\.mpd(\?|#|$)/i.test(u) ? 2 : /\.m3u8/i.test(u) ? 0 : 1);
-  return uniq.sort((a, b) => score(a) - score(b)).slice(0, 8);
+  // Cloudfront (CDN estavel, sem token) primeiro; depois m3u8 sem token; depois com token;
+  // por ultimo .mpd/outros. Antes a cloudfront era cortada pelo slice(0,8) em canais com
+  // muitas fontes m3u8 e o deadline expirava antes de testa-la.
+  const score = (u) => (/cloudfront/i.test(u) ? 0 : /\.mpd(\?|#|$)/i.test(u) ? 3 : /\.m3u8/i.test(u) ? 1 : 2);
+  const token = (u) => (/[?&]token=/i.test(u) ? 1 : 0);
+  return uniq.sort((a, b) => score(a) - score(b) || token(a) - token(b)).slice(0, 8);
+}
+
+function sourcePref(u) {
+  if (/cloudfront/i.test(u)) return 0;
+  if (/[?&]token=/i.test(u)) return 2;
+  return 1;
 }
 
 async function probeChannel(c) {
@@ -652,14 +680,32 @@ async function probeChannel(c) {
   if (!urls.length) return { ok: false, reason: "sem fontes" };
   const deadline = Date.now() + PROBE_DEADLINE;
   let last = "", unknown = false, best = null;
+  const tested = new Set();
+  const bestRank = (r, u) => {
+    if (!r) return null;
+    return { codec: codecRank(r.codec), slow: r.slow ? 1 : 0, pref: sourcePref(u), mbs: Number(r.mbs) || 0 };
+  };
+  const betterThan = (a, b) => {
+    if (!b) return true;
+    if (a.codec !== b.codec) return a.codec < b.codec;
+    if (a.slow !== b.slow) return a.slow < b.slow;
+    if (a.pref !== b.pref) return a.pref < b.pref;
+    return a.mbs > b.mbs;
+  };
   for (let attempt = 0; attempt < 2; attempt++) {
     for (const u of urls) {
       if (Date.now() > deadline) break;
+      tested.add(u);
       const r = await probeSource(u);
       if (r.ok) {
         r.url = u;
-        if (!best || codecRank(r.codec) < codecRank(best.codec)) best = r;
-        if (codecRank(r.codec) === 0) return best;
+        const cur = bestRank(r, u);
+        if (betterThan(cur, bestRank(best, best && best.url))) best = r;
+        // Encerra cedo no H.264 rapido apenas se nenhuma fonte nao testada tiver preferencia maior (ex.: CDN sem token).
+        if (cur.codec === 0 && cur.slow === 0) {
+          const pendingBetter = urls.some((v) => !tested.has(v) && sourcePref(v) < cur.pref);
+          if (!pendingBetter) return best;
+        }
       } else {
         if (r.unknown) unknown = true;
         last = r.reason || last;
