@@ -647,6 +647,8 @@ async function probeSource(url) {
         if (!playlistKind(vr.text, vr.ct)) return { ok: false, reason: "variante invalida" };
         mediaUrl = vr.finalUrl || vu;
         mediaText = vr.text;
+        // A variante escolhida define o codec; não herdar o do manifesto pai
+        // (poderia ser "hevc" de outra variante e vencer a checagem do PMT).
         if (!codec) codec = playlistCodec(vr.text);
       }
     }

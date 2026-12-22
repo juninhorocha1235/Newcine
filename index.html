@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-21.3" name="nc-build"/>
-<meta content="1.0.25" name="nc-version"/>
+<meta content="2026-12-22.1" name="nc-build"/>
+<meta content="1.0.26" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1095,7 +1095,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.25.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.26.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -5997,9 +5997,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (bps > 0 && rec) rec.kbpsText = fmtKbps(bps);
     var txt = rec && rec.kbpsText || "";
     if (txt) {
-      el.textContent = txt;
-      el.classList.remove("hidden");
-    } else {
+      // Só mexe no DOM quando o valor exibido muda; regravar o mesmo texto a
+      // cada tick forçava repintura contínua do badge sobre o vídeo na TV.
+      if (el.textContent !== txt) el.textContent = txt;
+      if (el.classList.contains("hidden")) el.classList.remove("hidden");
+    } else if (!el.classList.contains("hidden")) {
       el.classList.add("hidden");
     }
   }
@@ -6011,7 +6013,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     rec.kbpsText = "";
     rec.kbpsTimer = setInterval(function () {
       renderNetKbps(mode);
-    }, 500);
+    }, 1000);
     renderNetKbps(mode);
   }
   function stopNetKbps(mode) {
@@ -6188,14 +6190,40 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         return u !== cur0;
       });
       if (!rest.length) return;
-      preflightSources(rest, "live", liveContext, 2500, function (ordered) {
+      preflightSources(rest, "live", liveContext, 2500, function (ordered, results) {
         if (probeId !== liveProbeSeq || state.currentChannel !== c || state.route !== "live") return;
         var cur = live.sources[live.idx];
         if (!cur) return;
         live.sources = [cur].concat(ordered.filter(function (u) {
           return u !== cur;
         }));
+        // Não reiniciar um canal que já está tocando: o pré-teste só precisa
+        // corrigir a ordem dos próximos fallbacks. Reiniciar aqui derrubava o
+        // play estável (tela preta por alguns segundos) a cada 4s.
+        var v = live.video;
+        var playing = !!(live.ok && v && !v.paused && v.readyState >= 2);
+        if (playing) return;
+        // Ainda sem imagem: se o pré-teste achou uma fonte melhor (ex.: H.264
+        // confirmada/cloudfront) que a atual (lixe/HEVC), troca agora.
+        var rank = function (u) {
+          var cm = codecMap();
+          if (cm[u] === "h264") return 0;
+          if (/live\.lixe\.net/i.test(u)) return 2;
+          if (cm[u] === "bad" || cm[u] === "hevc") return 4;
+          return 1;
+        };
+        var good = (results || []).filter(function (r) { return r.status !== "fail"; }).sort(function (a, b) {
+          return rank(a.url) - rank(b.url) || (a.status === "ok" ? 0 : 1) - (b.status === "ok" ? 0 : 1);
+        });
+        if (!good.length) return;
+        var best = good[0].url;
+        if (rank(best) >= rank(cur)) return;
+        live.sources = [best, cur].concat(ordered.filter(function (u) {
+          return u !== best && u !== cur;
+        }));
         live.idx = 0;
+        live.srcReloads = 0;
+        trySource();
       });
     }, 4000);
   }
@@ -6252,6 +6280,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       localStorage.setItem(LS_CODEC, JSON.stringify(m));
     } catch (e) {}
   }
+  function unmarkCodec(url) {
+    try {
+      var m = codecMap();
+      if (m[url]) {
+        delete m[url];
+        localStorage.setItem(LS_CODEC, JSON.stringify(m));
+      }
+    } catch (e) {}
+  }
   function clearBadCodecs() {
     try {
       var m = codecMap();
@@ -6306,6 +6343,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (preferred && (st.codec === "h264" || st.codec === "hevc") && !m[preferred]) {
       m = Object.assign({}, m);
       m[preferred] = st.codec;
+      // Persiste o codec confirmado pelo servidor: nextSource() lê o mapa
+      // salvo e precisa saber que a fonte preferida é HEVC para nunca entrar
+      // nela quando a H.264 falhar.
+      markCodec(preferred, st.codec);
     }
     // "bad" local é só uma pista de falha de reprodução, não prova de codec:
     // um servidor que acabou de confirmar a fonte como preferida (playUrl)
@@ -6313,6 +6354,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (preferred && m[preferred] === "bad" && st.codec === "h264") {
       m = Object.assign({}, m);
       delete m[preferred];
+      unmarkCodec(preferred);
     }
     // "bad" é falha de reprodução (não prova de codec): não pode demover a
     // fonte que o servidor gravou como playUrl. Só HEVC confirmado demove.
@@ -6331,8 +6373,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var rankUrl = function rankUrl(u) {
       if (preferred && u === preferred) return -1;
       if (u !== preferred && m[u] === "h264") return 0;
-      if (m[u] === "bad" || m[u] === "hevc") return 4;
-      if (/live\.lixe\.net/i.test(u)) return legacy ? 4 : 2;
+      if (m[u] === "hevc") return 5;
+      if (m[u] === "bad") return 4;
+      if (/live\.lixe\.net/i.test(u)) return legacy ? 5 : 2;
       if (/error\.txt(\?|#|$)/i.test(u)) return 1;
       return 1;
     };
@@ -6670,7 +6713,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
     });
     hls.on(window.Hls.Events.ERROR, function (e, d) {
-      if (gen !== live.gen || !d || !d.fatal) return;
+      if (gen !== live.gen || !d) return;
       var et = d.type,
         det = String(d.details || ""),
         NETWORK = window.Hls.ErrorTypes.NETWORK_ERROR,
@@ -6678,9 +6721,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         OTHER = window.Hls.ErrorTypes.OTHER_ERROR;
       var errType = String(et || ""),
         errDetail = det || String(d.reason || "");
-      // Equivalente ao lC do Saimo: erros de manifesto/playlist não se
-      // recuperam com startLoad; troca de fonte na hora (sem esperar timeout).
       var hard = et === NETWORK && /manifestLoadError|manifestLoadTimeOut|manifestParsingError|levelLoadError|levelEmptyError|levelLoadTimeOut/i.test(det);
+      // levelLoadError/levelLoadTimeOut NÃO são fatais no hls.js: ele ainda tenta
+      // trocar de level ou repetir o carregamento. Enquanto a H.264 atual já está
+      // tocando, ignorar o aviso evita derrubar o play para a fonte HEVC (lixe).
+      if (hard && !d.fatal) {
+        var cur = live.video;
+        if (live.ok && cur && !cur.paused && cur.readyState >= 2) return;
+      }
+      if (!d.fatal) return;
       if (hard) {
         // Falha de rede/HTTP não prova codec incompatível: não marcar a fonte
         // como "bad" permanentemente (senão uma oscilação demove a H.264 estável).
@@ -6730,13 +6779,18 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         // Erro de parsing/decodificação (ex.: HEVC sem suporte) é irrecuperável:
         // parte imediatamente para outra fonte, sem recoverMediaError lento.
         if (/fragParsingError|bufferAddCodecError|bufferIncompatibleCodecsError|bufferAppendError|fragDecryptError/i.test(det)) {
+          // Na primeira falha não condenar a fonte: marca "bad" (pista local) e
+          // tenta a próxima. Só quando TODAS as fontes restantes já são bad/hevc
+          // nextSource() limpa "bad" e volta a testar, evitando ficar preso em HEVC.
           markCodec(url, "bad");
           return failNow(errType, errDetail);
         }
         if (medTries < 1) {
           medTries++;
+          // recoverMediaError desliga/religa o vídeo (quadro preto na TV);
+          // para erro de mídia recuperável basta retomar a carga do buffer.
           try {
-            hls.recoverMediaError();
+            hls.startLoad(-1);
           } catch (err) {
             return failNow(errType, errDetail);
           }
@@ -7008,6 +7062,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function nextSource() {
     var m = codecMap();
+    var st = state.currentChannel && state.currentChannel.status || null;
+    // O status do servidor também é prova de codec nesta sessão, mesmo que o
+    // localStorage ainda não tenha sido atualizado.
+    if (st && st.codec && st.playUrl && (st.codec === "h264" || st.codec === "hevc") && !m[st.playUrl]) {
+      m[st.playUrl] = st.codec;
+    }
     var bad = function bad(u) { return m[u] === "bad" || m[u] === "hevc"; };
     var n = live.sources.length;
     var j = -1;
@@ -7806,7 +7866,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       var cmap = codecMap();
       var crank = function (u) {
-        return cmap[u] === "h264" ? 0 : cmap[u] === "bad" || cmap[u] === "hevc" ? 2 : 1;
+        // h264 primeiro, depois neutras; lixe/HEVC depois das neutras para
+        // nunca subir na frente de cloudfront/error.txt sem codec confirmado.
+        if (cmap[u] === "h264") return 0;
+        if (/live\.lixe\.net/i.test(u)) return 2;
+        if (cmap[u] === "bad" || cmap[u] === "hevc") return 4;
+        return 1;
       };
       var pref = function pref(u) {
         if (/live\.lixe\.net/i.test(u)) return 2;
