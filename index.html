@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-22.1" name="nc-build"/>
-<meta content="1.0.26" name="nc-version"/>
+<meta content="2026-12-23.1" name="nc-build"/>
+<meta content="1.0.27" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1095,7 +1095,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.26.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.27.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -1264,6 +1264,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     stallRecoveryTimer: 0,
     stallStartedAt: 0,
     stallLogged: false,
+    stallTries: 0,
+    switching: false,
+    retryCount: 0,
     lastDiagPosition: 0,
     kbpsTimer: 0,
     kbpsEwma: 0,
@@ -7756,13 +7759,26 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     state.dstate = null;
     scheduleScopeFocus(80);
   }
+  function vodSourceRank(u) {
+    u = String(u || "");
+    var m = codecMap();
+    if (m[u] === "hevc") return 8;
+    if (m[u] === "bad") return 7;
+    if (/^http:\/\//i.test(u)) return 5;
+    if (m[u] === "h264") return 0;
+    if (/^https:\/\//i.test(u)) return 1;
+    return 3;
+  }
   function vodSources(item) {
     var urls = [item.url].concat((item.fontes || []).map(function (f) {
       return f.url;
     })).filter(Boolean);
-    return Array.from(new Set(urls)).filter(function (u) {
+    var raw = Array.from(new Set(urls)).filter(function (u) {
       return !/\.mpd(\?|#|$)/i.test(u);
     });
+    return raw.map(function (u, i) { return { u: u, i: i }; }).sort(function (a, b) {
+      return vodSourceRank(a.u) - vodSourceRank(b.u) || a.i - b.i;
+    }).map(function (x) { return x.u; });
   }
   var prewarmCache = {};
   function prewarmVod(item) {
@@ -7866,10 +7882,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       var cmap = codecMap();
       var crank = function (u) {
-        // h264 primeiro, depois neutras; lixe/HEVC depois das neutras para
-        // nunca subir na frente de cloudfront/error.txt sem codec confirmado.
         if (cmap[u] === "h264") return 0;
         if (/live\.lixe\.net/i.test(u)) return 2;
+        if (/^http:\/\//i.test(u)) return 3;
         if (cmap[u] === "bad" || cmap[u] === "hevc") return 4;
         return 1;
       };
@@ -8020,20 +8035,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           srcTotal: vod.sources.length
         }, vodDiagSnapshot())));
       }
-      diagEvent(vodDiagType(), vodDiagInfo(Object.assign({
-        event: "error",
-        error: "A reprodução não retomou após a espera; tentando outra fonte",
-        url: vod.sources[vod.idx] || "",
-        protocol: diagProtocol(vod.sources[vod.idx] || ""),
-        codec: diagCodec(vod.sources[vod.idx] || ""),
-        stallDurationMs: Date.now() - vod.stallStartedAt,
-        srcIndex: vod.idx + 1,
-        srcTotal: vod.sources.length
-      }, vodDiagSnapshot())));
       vod.stallLogged = false;
       clearVodStallTimers();
+      vod.stallTries = (vod.stallTries || 0) + 1;
+      if (vod.hls) {
+        try { vod.hls.startLoad(-1); } catch (e) {}
+      }
+      try { pvVideo.play().catch(function () {}); } catch (e) {}
+      if (vod.stallTries < 2) {
+        showLoad(true, "Reconectando…");
+        tryVodSource();
+        return;
+      }
       nextVodSource("Travamento prolongado sem retomada");
-    }, 15000);
+    }, 18000);
   }
   function vodDiagError(reason, extra) {
     diagEvent(vodDiagType(), vodDiagInfo(Object.assign({
@@ -8143,6 +8158,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     vod.lastSave = 0;
     clearVodStallTimers();
     vod.stallLogged = false;
+    vod.stallTries = 0;
+    vod.switching = false;
+    vod.retryCount = 0;
     vod.lastDiagPosition = 0;
     clearVodSeekTimer();
     $("#pvTitle").textContent = meta && meta.title || item.name || "—";
@@ -8167,17 +8185,30 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     vod.sources = srcs.slice();
     vod.idx = 0;
     tryVodSource();
-    preflightSources(srcs.slice(), vodDiagType(), vodDiagInfo(), 1800, function (ordered) {
+    preflightSources(srcs.slice(), vodDiagType(), vodDiagInfo(), 1800, function (ordered, results) {
       if (probeId !== vodProbeSeq || !player || player.classList.contains("hidden")) return;
       var cur = vod.sources[vod.idx];
       if (!cur) return;
-      var curInOrdered = ordered.indexOf(cur);
-      if (curInOrdered < 0) ordered = [cur].concat(ordered);else {
-        ordered.splice(curInOrdered, 1);
-        ordered.unshift(cur);
+      var playing = !!(pvVideo && !pvVideo.paused && pvVideo.readyState >= 2 && pvVideo.currentTime > 0.3);
+      var rest = ordered.filter(function (u) { return u !== cur; });
+      vod.sources = [cur].concat(rest);
+      if (playing) {
+        vod.idx = 0;
+        return;
       }
-      vod.sources = ordered;
+      var good = (results || []).filter(function (r) { return r.status !== "fail"; }).sort(function (a, b) {
+        return vodSourceRank(a.url) - vodSourceRank(b.url) || (a.status === "ok" ? 0 : 1) - (b.status === "ok" ? 0 : 1);
+      });
+      if (!good.length) return;
+      var best = good[0].url;
+      if (vodSourceRank(best) >= vodSourceRank(cur)) {
+        vod.idx = 0;
+        return;
+      }
+      vod.sources = [best, cur].concat(rest.filter(function (u) { return u !== best; }));
       vod.idx = 0;
+      vod.stallTries = 0;
+      tryVodSource();
     });
     scheduleHide();
   }
@@ -8192,6 +8223,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 0:
             v = pvVideo;
             gen = ++vod.gen;
+            vod.switching = true;
             vod.attemptAt = Date.now();
             vod.manifestAt = 0;
             clearTimeout(vod.watchdog);
@@ -8206,7 +8238,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               _context50.n = 1;
               break;
             }
-            closePlayer();
+            showLoad(true, "Falha na reprodução. Volte e escolha outro episódio.");
             toast("Não foi possível tocar este vídeo.", "err");
             return _context50.a(2);
           case 1:
@@ -8258,16 +8290,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               srcIndex: vod.idx + 1,
               srcTotal: n
             }));
-            closePlayer();
+            showLoad(true, "Fonte HTTP bloqueada. Volte e tente outro episódio.");
             toast("Fonte HTTP bloqueada em página HTTPS. Use o aplicativo.", "err");
             return _context50.a(2);
           case 6:
             vod.watchdog = setTimeout(function () {
-              if (gen === vod.gen && v.readyState < 2) {
-                vodDiagError("Tempo limite: a fonte não entregou dados de vídeo", { watchdogMs: isLegacyUi() ? 14000 : 11000 });
-                nextVodSource("Tempo limite aguardando dados iniciais");
-              }
-            }, isLegacyUi() ? 14000 : 11000);
+              if (gen !== vod.gen) return;
+              if (v.readyState >= 2 || (v.currentTime || 0) > 0.4) return;
+              vodDiagError("Tempo limite: a fonte não entregou dados de vídeo", { watchdogMs: isLegacyUi() ? 18000 : 14000 });
+              nextVodSource("Tempo limite aguardando dados iniciais");
+            }, isLegacyUi() ? 18000 : 14000);
             isHls = /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url) || /\.txt(\?|#|$)/i.test(url);
             if (isHls && window.Hls && window.Hls.isSupported()) {
               var vodCfg = hlsTuned(false);
@@ -8308,35 +8340,52 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               });
               hls.on(window.Hls.Events.ERROR, function (e, d) {
                 if (gen !== vod.gen || !d || vod.hls !== hls) return;
-                if (d.fatal) {
-                  var hlsReason = [d.type || "HLS", d.details || "erro fatal", d.reason || "", d.response && d.response.code ? "HTTP " + d.response.code : ""].filter(Boolean).join(" · ");
-                  vodDiagError("HLS fatal: " + hlsReason, {
-                    hlsType: String(d.type || ""),
-                    hlsDetails: String(d.details || ""),
-                    hlsReason: String(d.reason || "").slice(0, 220),
-                    httpStatus: d.response && Number(d.response.code) || 0,
-                    fragmentUrl: d.frag && d.frag.url ? String(d.frag.url).slice(0, 500) : ""
-                  });
-                }
-                if (!d.fatal) return;
-                if (d.type === window.Hls.ErrorTypes.NETWORK_ERROR && vodNetTries < 3) {
-                  vodNetTries++;
-                  setTimeout(function () {
-                    if (gen === vod.gen && vod.hls === hls) {
-                      try { hls.startLoad(); } catch (err) { nextVodSource("Falha ao reiniciar carregamento HLS"); }
-                    }
-                  }, 400 * vodNetTries);
+                var det = String(d.details || "");
+                var NETWORK = window.Hls.ErrorTypes.NETWORK_ERROR;
+                var MEDIA = window.Hls.ErrorTypes.MEDIA_ERROR;
+                var hlsReason = [d.type || "HLS", det || "erro", d.reason || "", d.response && d.response.code ? "HTTP " + d.response.code : ""].filter(Boolean).join(" · ");
+                if (!d.fatal) {
+                  if (pvVideo && !pvVideo.paused && pvVideo.readyState >= 2) return;
                   return;
                 }
-                if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR && vodMediaTries < 2) {
-                  vodMediaTries++;
-                  try {
-                    hls.recoverMediaError();
+                vodDiagError("HLS fatal: " + hlsReason, {
+                  hlsType: String(d.type || ""),
+                  hlsDetails: det,
+                  hlsReason: String(d.reason || "").slice(0, 220),
+                  httpStatus: d.response && Number(d.response.code) || 0,
+                  fragmentUrl: d.frag && d.frag.url ? String(d.frag.url).slice(0, 500) : ""
+                });
+                if (d.type === NETWORK) {
+                  if (vodNetTries < 3) {
+                    vodNetTries++;
+                    setTimeout(function () {
+                      if (gen === vod.gen && vod.hls === hls) {
+                        try { hls.startLoad(); } catch (err) { nextVodSource("Falha ao reiniciar carregamento HLS"); }
+                      }
+                    }, 400 * vodNetTries);
                     return;
-                  } catch (err) {}
+                  }
+                  nextVodSource("Erro fatal HLS: " + hlsReason);
+                  return;
                 }
-                if (d.type === window.Hls.ErrorTypes.MEDIA_ERROR) markCodec(url, "bad");
-                if (d.type === window.Hls.ErrorTypes.NETWORK_ERROR) markCodec(url, "bad");
+                if (d.type === MEDIA) {
+                  if (/bufferStalledError/i.test(det) && vodMediaTries < 2) {
+                    vodMediaTries++;
+                    try { hls.startLoad(-1); } catch (err) { nextVodSource("Falha ao retomar HLS"); }
+                    return;
+                  }
+                  if (/fragParsingError|bufferAddCodecError|bufferIncompatibleCodecsError|bufferAppendError|fragDecryptError/i.test(det)) {
+                    markCodec(url, "bad");
+                    nextVodSource("Erro fatal HLS: " + hlsReason);
+                    return;
+                  }
+                  if (vodMediaTries < 2) {
+                    vodMediaTries++;
+                    try { hls.startLoad(-1); } catch (err) { nextVodSource("Falha ao retomar HLS"); }
+                    return;
+                  }
+                  markCodec(url, "bad");
+                }
                 nextVodSource("Erro fatal HLS: " + hlsReason);
               });
               hls.on(window.Hls.Events.FRAG_BUFFERED, function () {
@@ -8370,29 +8419,50 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     clearVodStallTimers();
     clearVodSeekTimer();
     if (!player || player.classList.contains("hidden")) return;
+    vod.switching = true;
     var fallbackPosition = Number(pvVideo.currentTime) || 0;
     if (fallbackPosition > 10) {
-      // Ao trocar de fonte durante um filme/episódio, tenta continuar perto do ponto da falha.
       vod.startAt = vodResumePos(fallbackPosition);
       vod.resumeAt = 0;
       vod.resumeTries = 1;
     } else if (vodRecoverResume()) return;
     if (reason) vodDiagError("Tentando próxima fonte: " + reason, { fallbackPositionSec: Math.round(fallbackPosition) });
-    if (vod.idx + 1 < vod.sources.length) {
-      vod.idx++;
+    var m = codecMap();
+    var n = vod.sources.length;
+    var j = -1;
+    for (var k = 1; k < n; k++) {
+      var cand = (vod.idx + k) % n;
+      var u = vod.sources[cand];
+      if (m[u] === "hevc") continue;
+      if (vodSourceRank(u) >= 7) continue;
+      j = cand;
+      break;
+    }
+    if (j >= 0 && j !== vod.idx) {
+      vod.idx = j;
       tryVodSource();
       return;
     }
+    vod.retryCount = (vod.retryCount || 0) + 1;
     diagEvent(vodDiagType(), vodDiagInfo({
       event: "failed",
       url: vod.sources[vod.idx] || "",
       protocol: diagProtocol(vod.sources[vod.idx] || ""),
       codec: diagCodec(vod.sources[vod.idx] || ""),
-      error: "Nenhuma fonte conseguiu tocar",
+      error: vod.retryCount <= 3 ? "Nenhuma fonte tocou; reconectando" : "Nenhuma fonte conseguiu tocar",
       srcIndex: vod.idx + 1,
       srcTotal: vod.sources.length
     }));
-    closePlayer();
+    if (vod.retryCount <= 3) {
+      showLoad(true, "Reconectando…");
+      vod.idx = 0;
+      vod.watchdog = setTimeout(function () {
+        if (!player || player.classList.contains("hidden")) return;
+        tryVodSource();
+      }, 4000);
+      return;
+    }
+    showLoad(true, "Falha na reprodução. Volte e escolha outro episódio.");
     toast("Não foi possível tocar este vídeo. Tente novamente.", "err");
   }
   function destroyVodHls() {
@@ -8795,6 +8865,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       maybeSaveProgress(false);
     });
     pvVideo.addEventListener("ended", function () {
+      if (vod.switching) return;
+      if (!player || player.classList.contains("hidden")) return;
+      var d = pvVideo.duration || 0;
+      var t = pvVideo.currentTime || 0;
+      if (!(d > 5) || t < d - 3) return;
       maybeSaveProgress(true);
       onVodEnded();
     });
@@ -8811,6 +8886,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     pvVideo.addEventListener("volumechange", syncPVMute);
     pvVideo.addEventListener("playing", function () {
       clearTimeout(vod.watchdog);
+      vod.switching = false;
+      vod.retryCount = 0;
+      vod.stallTries = 0;
       vodPlaybackResumed();
       showLoad(false);
       applyVodResume(pvVideo);
@@ -8842,7 +8920,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (!pvVideo.paused) { showLoad(true); armVodStall("stalled"); }
     });
     pvVideo.addEventListener("error", function () {
-      if (!player || player.classList.contains("hidden") || !vod.sources.length) return;
+      if (!player || player.classList.contains("hidden") || !vod.sources.length || vod.switching) return;
       vodDiagError(vodMediaErrorText() || "Evento de erro no elemento de vídeo");
     });
     pvVideo.addEventListener("click", function () {
@@ -10904,6 +10982,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     readDeviceInfo: readDeviceInfo,
     openDetail: openDetail,
     openPlayer: openPlayer,
+    vodSources: vodSources,
     prewarmVod: prewarmVod,
     blocksHttp: blocksHttp,
     resolveHttps: resolveHttps,
