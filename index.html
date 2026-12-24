@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-23.1" name="nc-build"/>
-<meta content="1.0.27" name="nc-version"/>
+<meta content="2026-12-24.1" name="nc-build"/>
+<meta content="1.0.28" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -289,6 +289,28 @@
   .pbtn svg{width:21px;height:21px}
   .pvol{display:flex;align-items:center;gap:8px}
   .pvol input{width:100px;accent-color:var(--accent)}
+  .srcpick{position:fixed;inset:0;z-index:200;background:rgba(3,4,8,.82);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:24px}
+  .srcbox{width:720px;max-width:94vw;width:min(720px,94vw);max-height:86vh;overflow:auto;background:var(--bg2,#0d1020);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:20px;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .srchead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+  .srchead b{font-size:17px}
+  .srchead span{font-size:12px;color:#aeb6cc}
+  .srclist{display:flex;flex-direction:column;gap:8px}
+  .srcopt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 13px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:#fff;cursor:pointer}
+  .srcopt:hover{background:rgba(255,255,255,.09)}
+  .srcopt.on{border-color:var(--gold,#f5c518);background:rgba(245,197,24,.12)}
+  .srcopt.tv-focus{outline:2px solid var(--gold,#f5c518);outline-offset:1px}
+  .srcopt .sradio{width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.35);flex:0 0 auto;display:grid;place-items:center}
+  .srcopt.on .sradio{border-color:var(--gold,#f5c518)}
+  .srcopt.on .sradio:after{content:"";width:9px;height:9px;border-radius:50%;background:var(--gold,#f5c518)}
+  .srcopt .smain{min-width:0;flex:1}
+  .srcopt .smain b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .srcopt .smain small{display:block;font-size:11.5px;color:#aeb6cc;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .srcopt .stag{font-size:10.5px;font-weight:700;padding:3px 7px;border-radius:999px;background:rgba(255,255,255,.1);color:#dfe4f2;flex:0 0 auto}
+  .srcopt .stag.hevc{background:rgba(239,68,68,.18);color:#ffb4b4}
+  .srcopt .stag.bad{background:rgba(245,158,11,.18);color:#ffd08a}
+  .srcopt .stag.cur{background:rgba(34,197,94,.18);color:#9df0bd}
+  .srcfoot{display:flex;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+  .srcfoot .mut{font-size:11.5px;color:#aeb6cc}
 
   /* live overlay controls */
   .lui{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;justify-content:space-between;opacity:0;transition:.25s;pointer-events:none}
@@ -1000,6 +1022,8 @@
 <div class="pui-top">
 <button class="pbtn" id="pvBack" title="Voltar"><svg fill="none" stroke="currentColor" stroke-width="2.2" viewbox="0 0 24 24"><path d="M15 18l-6-6 6-6"></path></svg></button>
 <div class="pui-title"><b id="pvTitle">—</b><span id="pvSub"></span></div>
+<span class="spacer"></span>
+<button class="pbtn" id="pvSrc" title="Escolher fonte"><svg fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg></button>
 </div>
 <div class="pui-center">
 <button class="pbig" id="pvBig"><svg fill="currentColor" viewbox="0 0 24 24"><path d="M8 5v14l11-7z"></path></svg></button>
@@ -1034,6 +1058,12 @@
 <div class="mhead"><div><h2>Configuração</h2><div class="sub" id="cfgSub">Conta, dispositivos, telas e preferências</div></div><button class="icbtn" id="cfgClose">✕</button></div>
 <div id="cfgBody"></div>
 <div class="cfgfoot">As alterações são salvas automaticamente.<span id="cfgVer"></span></div>
+</div></div>
+<div aria-label="Selecionar fonte" class="srcpick hidden" id="srcPick" role="dialog">
+<div class="srcbox">
+<div class="srchead"><b>Fonte de vídeo</b><span id="srcSub"></span></div>
+<div class="srclist" id="srcList" role="radiogroup"></div>
+<div class="srcfoot"><span class="mut">A escolha fica salva neste aparelho e pode ser alterada depois.</span><span class="spacer"></span><button class="btn sm ghost" id="srcCancel" type="button">Cancelar</button><button class="btn sm primary" id="srcSave" type="button">Salvar</button></div>
 </div></div>
 <!-- Controle na tela -->
 <div aria-label="Controle na tela" class="screenpad hidden" id="screenPad" role="group">
@@ -1095,7 +1125,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.27.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.28.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -1192,7 +1222,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     settings: {
       notifyBack: true,
       autoNext: false,
-      showKbps: true
+      showKbps: true,
+      manualSource: true
     },
     continue: null,
     statusMap: null,
@@ -3471,14 +3502,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         notifyBack: s.notifyBack !== false,
         autoNext: s.autoNext === true,
         showPad: s.showPad === true,
-        showKbps: s.showKbps !== false
+        showKbps: s.showKbps !== false,
+        manualSource: s.manualSource !== false
       };
     } catch (e) {
       return {
         notifyBack: true,
         autoNext: false,
         showPad: false,
-        showKbps: true
+        showKbps: true,
+        manualSource: true
       };
     }
   }
@@ -5540,7 +5573,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return;
     }
     var groups = groupsOf();
-    app.innerHTML = '<div class="live-layout">' + '<aside class="side">' + '<div class="side-head"><div class="side-top"><h2>Canais <span id="chCount"></span></h2></div>' + '<div class="side-tools"><div class="side-search"><span aria-hidden="true">' + I.search + '</span><input autocomplete="off" data-vk="field" id="liveSearch" inputmode="none" placeholder="Pesquisar canais…" value="' + esc(state.query) + '" /></div>' + '<div class="catpick"><button id="catPrev" title="Categoria anterior">' + I.back + '</button><div class="lbl" id="catLabel">' + esc(state.liveGroup) + '</div><button id="catNext" title="Próxima categoria">' + I.chev + "</button></div></div></div>" + '<div class="chlist" id="chlist"></div>' + "</aside>" + '<section class="stage-wrap">' + '<div class="stage-card" id="stageCard"><div class="stage" id="stage">' + '<video id="liveVideo" playsinline></video>' + '<div class="stage-name" id="stageName"></div>' + '<div class="empty" id="stageEmpty">Escolha um canal na lista para começar</div>' + '<div class="overlay hidden" id="ovl"><div class="spinner"></div></div>' + '<div class="net-kbps hidden" id="lKbps"></div>' + '<div class="lui" id="lui">' + '<div class="lui-top"><button class="pbtn lexit" id="lExit" title="Sair da tela cheia">' + I.back + '</button><span class="live-badge"><i class="dot"></i>AO VIVO</span><b id="luiName" style="font-size:15px"></b></div>' + '<div class="lui-bottom"><button class="pbtn" id="lPlay">' + I.play + '</button>' + '<div class="pvol"><button class="pbtn" id="lMute">' + I.vol + "</button></div>" + '<span class="spacer"></span><button class="pbtn" id="lFav" title="Favoritar canal">' + I.heart + "</button>" + '<button class="pbtn" id="lFull" title="Expandir tela">' + I.full + "</button></div>" + "</div>" + "</div></div>" + '<div class="epg-card" id="epgCard"></div>' + "</section></div>";
+    app.innerHTML = '<div class="live-layout">' + '<aside class="side">' + '<div class="side-head"><div class="side-top"><h2>Canais <span id="chCount"></span></h2></div>' + '<div class="side-tools"><div class="side-search"><span aria-hidden="true">' + I.search + '</span><input autocomplete="off" data-vk="field" id="liveSearch" inputmode="none" placeholder="Pesquisar canais…" value="' + esc(state.query) + '" /></div>' + '<div class="catpick"><button id="catPrev" title="Categoria anterior">' + I.back + '</button><div class="lbl" id="catLabel">' + esc(state.liveGroup) + '</div><button id="catNext" title="Próxima categoria">' + I.chev + "</button></div></div></div>" + '<div class="chlist" id="chlist"></div>' + "</aside>" + '<section class="stage-wrap">' + '<div class="stage-card" id="stageCard"><div class="stage" id="stage">' + '<video id="liveVideo" playsinline></video>' + '<div class="stage-name" id="stageName"></div>' + '<div class="empty" id="stageEmpty">Escolha um canal na lista para começar</div>' + '<div class="overlay hidden" id="ovl"><div class="spinner"></div></div>' + '<div class="net-kbps hidden" id="lKbps"></div>' + '<div class="lui" id="lui">' + '<div class="lui-top"><button class="pbtn lexit" id="lExit" title="Sair da tela cheia">' + I.back + '</button><span class="live-badge"><i class="dot"></i>AO VIVO</span><b id="luiName" style="font-size:15px"></b></div>' + '<div class="lui-bottom"><button class="pbtn" id="lPlay">' + I.play + '</button>' + '<div class="pvol"><button class="pbtn" id="lMute">' + I.vol + "</button></div>" + '<span class="spacer"></span><button class="pbtn" id="lSrc" title="Escolher fonte"><svg fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg></button><button class="pbtn" id="lFav" title="Favoritar canal">' + I.heart + "</button>" + '<button class="pbtn" id="lFull" title="Expandir tela">' + I.full + "</button></div>" + "</div>" + "</div></div>" + '<div class="epg-card" id="epgCard"></div>' + "</section></div>";
     renderChannelList();
     renderEpgCard(state.currentChannel);
     renderAuthUI();
@@ -5716,6 +5749,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var v = $("#liveVideo");
     if (!v) return;
     live.video = v;
+    refreshSrcBtn();
     startLiveGuard();
     v.addEventListener("loadedmetadata", function () {
       return ensureLiveVideoVisible(v);
@@ -5795,6 +5829,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
       if (live.expanded) showUI();else enterLiveExpand();
     }, true);
+    var lsrc = $("#lSrc");
+    if (lsrc) lsrc.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (live.showUI) live.showUI();
+      openSrcPick("live");
+    });
     var lfav = $("#lFav");
     if (lfav) lfav.addEventListener("click", function () {
       if (state.currentChannel) {
@@ -5845,6 +5885,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     syncLiveFav();
     syncLiveFull();
+    refreshSrcBtn();
   }
   function syncLivePlay() {
     var v = live.video,
@@ -6165,8 +6206,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     renderEpgCardLater(c);
     syncLiveFav();
+    var autoList = pickLiveSources(c, true);
+    live.autoUrl = autoList[0] || "";
     live.sources = pickLiveSources(c);
     live.idx = 0;
+    var lpick = srcPickAllowed() ? srcPickGet(livePickKey(c && c.id), true) : null;
+    if (lpick && lpick.url && live.sources.indexOf(lpick.url) > 0) {
+      live.sources = [lpick.url].concat(live.sources.filter(function (u) { return u !== lpick.url; }));
+    }
     live.srcReloads = 0;
     live.srcReloaded = false;
     live.noVideoSignal = false;
@@ -6174,6 +6221,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     live.noVideoChecked = false;
     live.channelAt = Date.now();
     live.startedAt = live.channelAt;
+    live.manualPick = lpick && lpick.url || "";
     showOverlay(true);
     trySource();
     if (!live.sources.length) {
@@ -6206,6 +6254,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var v = live.video;
         var playing = !!(live.ok && v && !v.paused && v.readyState >= 2);
         if (playing) return;
+        if (srcPickAllowed() && srcPickGet(livePickKey(c && c.id))) return;
         // Ainda sem imagem: se o pré-teste achou uma fonte melhor (ex.: H.264
         // confirmada/cloudfront) que a atual (lixe/HEVC), troca agora.
         var rank = function (u) {
@@ -6254,6 +6303,133 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     } catch (e) {}
   }
   var LS_CODEC = "newcine.codec.v5";
+  var LS_SRCPICK = "newcine.srcpick.v1";
+  var SRCPICK_TTL = 5 * 24 * 60 * 60 * 1000;
+  var srcPickMode = "live";
+  var srcPickSel = "";
+  var srcPickBack = null;
+  function srcPickMap() {
+    try {
+      var x = JSON.parse(localStorage.getItem(LS_SRCPICK) || "{}");
+      var now = Date.now();
+      var changed = false;
+      if (!x || typeof x !== "object") return {};
+      Object.keys(x).forEach(function (k) {
+        var r = x[k];
+        if (!r || !r.url || !r.at || now - Number(r.at) > SRCPICK_TTL) {
+          delete x[k];
+          changed = true;
+        }
+      });
+      if (changed) {
+        try { localStorage.setItem(LS_SRCPICK, JSON.stringify(x)); } catch (e) {}
+      }
+      return x;
+    } catch (e) {
+      return {};
+    }
+  }
+  function srcPickSaveMap(m) {
+    try {
+      var ks = Object.keys(m);
+      if (ks.length > 300) {
+        ks.sort(function (a, b) { return (m[a].at || 0) - (m[b].at || 0); });
+        ks.slice(0, ks.length - 200).forEach(function (k) { delete m[k]; });
+      }
+      localStorage.setItem(LS_SRCPICK, JSON.stringify(m));
+    } catch (e) {}
+  }
+  function vodPickKey(c) {
+    c = c || {};
+    if (!c.type || !c.id) return "";
+    if (c.type === "series") {
+      return "series:" + c.id + ":s" + (c.season || 1) + ":e" + (c.episode || 0);
+    }
+    return "movie:" + c.id;
+  }
+  function livePickKey(id) {
+    return id ? "live:" + id : "";
+  }
+  function srcPickKey() {
+    if (srcPickMode === "vod") return vodPickKey(vod.ctx || {});
+    var ch = state.currentChannel;
+    return livePickKey(ch && ch.id);
+  }
+  function srcPickGet(key, touch) {
+    key = key || srcPickKey();
+    if (!key) return null;
+    var m = srcPickMap();
+    var r = m[key];
+    if (!r || !r.url) return null;
+    if (touch) {
+      r.at = Date.now();
+      m[key] = r;
+      srcPickSaveMap(m);
+    }
+    return r;
+  }
+  function srcPickSet(url, force, key) {
+    key = key || srcPickKey();
+    if (!key) return;
+    var m = srcPickMap();
+    if (!url || (!force && m[key] && m[key].url === url)) {
+      if (!url && m[key]) {
+        delete m[key];
+        srcPickSaveMap(m);
+      }
+      return;
+    }
+    if (url) {
+      m[key] = { url: String(url), at: Date.now() };
+    } else {
+      delete m[key];
+    }
+    if (url && key.indexOf("series:") === 0) {
+      var sm = /^series:([^:]+):s(\d+):e(\d+)$/.exec(key);
+      if (sm) {
+        var sid = sm[1], season = sm[2], epNow = Number(sm[3]) || 0;
+        var pref = "series:" + sid + ":";
+        Object.keys(m).forEach(function (k) {
+          if (k.indexOf(pref) !== 0) return;
+          var mm = /^series:[^:]+:s(\d+):e(\d+)$/.exec(k);
+          if (!mm) return;
+          if (mm[1] !== season) {
+            delete m[k];
+            return;
+          }
+          var ep = Number(mm[2]) || 0;
+          if (Math.abs(ep - epNow) > 2) delete m[k];
+        });
+      }
+    }
+    srcPickSaveMap(m);
+  }
+  function srcPickAllowed() {
+    return !(state.settings && state.settings.manualSource === false);
+  }
+  function srcTag(u) {
+    var m = codecMap();
+    var k = m[u];
+    if (k === "hevc") return '<span class="stag hevc">HEVC</span>';
+    if (k === "bad") return '<span class="stag bad">Falhou</span>';
+    if (k === "h264") return '<span class="stag">H264</span>';
+    return "";
+  }
+  function srcLabel(u, i) {
+    var s = String(u || "");
+    var host = "";
+    try { host = new URL(s).hostname; } catch (e) { host = ""; }
+    if (!host) host = s.split("/")[0] || "";
+    host = host.replace(/^www\./i, "");
+    var kind = /^https:\/\//i.test(s) ? "HTTPS" : /^http:\/\//i.test(s) ? "HTTP" : "";
+    if (/error\.txt(\?|#|$)/i.test(s)) kind = kind || "HLS";
+    if (/\.m3u8(\?|#|$)/i.test(s)) kind = kind || "HLS";
+    return {
+      title: "Fonte " + (i + 1) + (host ? " · " + host : ""),
+      sub: s,
+      kind: kind
+    };
+  }
   function codecMap() {
     try {
       return JSON.parse(localStorage.getItem(LS_CODEC) || "{}") || {};
@@ -6327,7 +6503,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     u = String(u || "");
     return codecMap()[u] === "hevc";
   }
-  function pickLiveSources(c) {
+  function pickLiveSources(c, ignorePick) {
     var raw = Array.from(new Set([c.url].concat((c.fontes || []).map(function (f) {
       return f.url;
     })).filter(Boolean))).filter(function (u) {
@@ -6371,6 +6547,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     // H.264 já conhecida (nem quando o servidor a gravou antes do PMT).
     if (preferred && !prefKnown && raw.some(function (u) { return u !== preferred && m[u] === "h264"; })) {
       preferred = "";
+    }
+    var pickKey = livePickKey(c && c.id);
+    var pickRec = !ignorePick && srcPickAllowed() ? srcPickGet(pickKey) : null;
+    if (pickRec && pickRec.url && raw.indexOf(pickRec.url) >= 0) {
+      preferred = pickRec.url;
+      prefHevc = false;
     }
     var legacy = isLegacyUi();
     var rankUrl = function rankUrl(u) {
@@ -7096,6 +7278,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
     }
     if (j >= 0 && (j !== live.idx || n > 1)) {
+      if (live.manualPick && live.sources[live.idx] === live.manualPick && !live.manualWarned) {
+        live.manualWarned = true;
+        toast("A fonte escolhida não tocou. Tentando outra.", "err");
+      }
       live.idx = j;
       live.srcReloads = 0;
       trySource();
@@ -8137,7 +8323,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     vod.seekTimer = setTimeout(waitSeek, 500);
   }
   function openPlayer(item, meta) {
-    var srcs = vodSources(item);
+    var autoSrcs = vodSources(item);
+    var srcs = autoSrcs.slice();
     if (!srcs.length) {
       toast("Sem fonte de vídeo para este item.", "err");
       return;
@@ -8152,6 +8339,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     vod.sources = srcs;
     vod.idx = 0;
     vod.ctx = meta && meta.ctx || null;
+    vod.autoUrl = autoSrcs[0] || "";
+    var pick = srcPickAllowed() ? srcPickGet(vodPickKey(vod.ctx), true) : null;
+    if (pick && pick.url && srcs.indexOf(pick.url) > 0) {
+      srcs = [pick.url].concat(srcs.filter(function (u) { return u !== pick.url; }));
+      vod.sources = srcs.slice();
+    }
+    vod.pickUrl = pick && pick.url || "";
     vod.resumeAt = Math.max(0, Number(meta && meta.startAt) || 0);
     vod.resumeTries = 0;
     vod.startAt = vodResumePos(vod.resumeAt);
@@ -8201,7 +8395,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       if (!good.length) return;
       var best = good[0].url;
-      if (vodSourceRank(best) >= vodSourceRank(cur)) {
+      if (vod.pickUrl || vodSourceRank(best) >= vodSourceRank(cur)) {
         vod.idx = 0;
         return;
       }
@@ -8439,6 +8633,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       break;
     }
     if (j >= 0 && j !== vod.idx) {
+      if (vod.pickUrl && vod.sources[vod.idx] === vod.pickUrl && !vod.manualWarned) {
+        vod.manualWarned = true;
+        toast("A fonte escolhida não tocou. Tentando outra.", "err");
+      }
       vod.idx = j;
       tryVodSource();
       return;
@@ -8511,6 +8709,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var seek = $("#pvSeek");
     if (seek) seek.value = "0";
     vod.ctx = null;
+    vod.pickUrl = "";
+    vod.autoUrl = "";
+    vod.manualWarned = false;
     vod.startAt = 0;
     vod.resumeAt = 0;
     vod.resumeTries = 0;
@@ -8591,6 +8792,126 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var hideTimer = 0;
   function showPUI(on) {
     pvUI.classList.toggle("show", !!on);
+    if (on) refreshSrcBtn();
+  }
+  function refreshSrcBtn() {
+    var b = $("#pvSrc");
+    if (b) b.classList.toggle("hidden", !srcPickAllowed());
+    var lb = $("#lSrc");
+    if (lb) lb.classList.toggle("hidden", !srcPickAllowed());
+  }
+  function srcPickCandidates() {
+    if (srcPickMode === "vod") return vod.sources.slice();
+    return live.sources.slice();
+  }
+  function srcPickCurrent() {
+    if (srcPickMode === "vod") return vod.sources[vod.idx] || "";
+    return live.sources[live.idx] || "";
+  }
+  function renderSrcPick() {
+    var box = $("#srcList");
+    if (!box) return;
+    var list = srcPickCandidates();
+    var cur = srcPickCurrent();
+    var saved = srcPickAllowed() ? srcPickGet(srcPickMode === "vod" ? vodPickKey(vod.ctx || {}) : livePickKey(state.currentChannel && state.currentChannel.id)) : null;
+    if (!srcPickSel) srcPickSel = saved && saved.url || "";
+    var html = '<button class="srcopt' + (!srcPickSel ? " on" : "") + '" type="button" data-srcopt="" role="radio" aria-checked="' + (!srcPickSel ? "true" : "false") + '">' + '<span class="sradio"></span>' + '<span class="smain"><b>Automático</b><small>O app escolhe a melhor fonte disponível.</small></span>' + "</button>";
+    list.forEach(function (u, i) {
+      var lab = srcLabel(u, i);
+      html += '<button class="srcopt' + (srcPickSel === u ? " on" : "") + '" type="button" data-srcopt="' + esc(u) + '" role="radio" aria-checked="' + (srcPickSel === u ? "true" : "false") + '">' + '<span class="sradio"></span>' + '<span class="smain"><b>' + esc(lab.title) + "</b><small>" + esc(lab.sub) + "</small></span>" + (lab.kind ? '<span class="stag">' + esc(lab.kind) + "</span>" : "") + srcTag(u) + (u === cur ? '<span class="stag cur">TOCANDO</span>' : "") + "</button>";
+    });
+    if (!list.length) html += '<div class="srcfoot"><span class="mut">Nenhuma fonte disponível para este item.</span></div>';
+    box.innerHTML = html;
+    var sub = $("#srcSub");
+    if (sub) sub.textContent = list.length + (list.length === 1 ? " fonte disponível" : " fontes disponíveis");
+    var sv = $("#srcSave");
+    if (sv) sv.disabled = !list.length;
+  }
+  function selectSrcOpt(url) {
+    srcPickSel = url || "";
+    renderSrcPick();
+    var on = $("#srcList .srcopt.on");
+    if (on) focusEl(on);
+  }
+  function openSrcPick(mode) {
+    var pick = $("#srcPick");
+    if (!pick || !srcPickAllowed()) return;
+    srcPickMode = mode;
+    srcPickBack = document.activeElement;
+    srcPickSel = "";
+    var rec = srcPickGet(srcPickMode === "vod" ? vodPickKey(vod.ctx || {}) : livePickKey(state.currentChannel && state.currentChannel.id));
+    srcPickSel = rec && rec.url || "";
+    renderSrcPick();
+    pick.classList.remove("hidden");
+    if (tvMode) {
+      var on = $("#srcList .srcopt.on") || $("#srcList .srcopt");
+      if (on) focusEl(on);
+    }
+  }
+  function closeSrcPick(restore) {
+    var pick = $("#srcPick");
+    if (!pick || pick.classList.contains("hidden")) return;
+    var mode = srcPickMode;
+    pick.classList.add("hidden");
+    if (restore !== false) {
+      if (mode === "live" && live.expanded && live.showUI) live.showUI();
+      var b = srcPickBack;
+      if (b && b.isConnected && isShown(b)) focusEl(b);
+      else if (tvMode) scheduleScopeFocus(60);
+    }
+    srcPickBack = null;
+  }
+  function srcPickActive() {
+    var pick = $("#srcPick");
+    return !!(pick && !pick.classList.contains("hidden"));
+  }
+  function applySrcPick() {
+    var url = srcPickSel || "";
+    if (srcPickMode === "vod") {
+      var key = vodPickKey(vod.ctx || {});
+      var target = url || vod.autoUrl || vod.sources[0] || "";
+      if (!url) srcPickSet("", false, key);
+      else srcPickSet(url, true, key);
+      showLoad(true, "Trocando de fonte…");
+      var pos = Number(pvVideo.currentTime) || 0;
+      var d = Number(pvVideo.duration) || 0;
+      if (pos > 3 && (!d || pos < d - 8)) {
+        vod.startAt = pos;
+      }
+      vod.resumeAt = 0;
+      vod.resumeTries = 0;
+      vod.sources = [target].concat(vod.sources.filter(function (u) { return u !== target; }));
+      vod.idx = 0;
+      vod.pickUrl = url || "";
+      vod.manualWarned = false;
+      vod.stallTries = 0;
+      vod.retryCount = 0;
+      clearVodStallTimers();
+      clearTimeout(vod.watchdog);
+      tryVodSource();
+      closeSrcPick(true);
+    } else {
+      var ch = state.currentChannel;
+      var lk = livePickKey(ch && ch.id);
+      var chUrl = url || live.autoUrl || live.sources[0] || "";
+      if (!url) srcPickSet("", false, lk);
+      else srcPickSet(url, true, lk);
+      live.sources = [chUrl].concat(live.sources.filter(function (u) { return u !== chUrl; }));
+      live.idx = 0;
+      live.srcReloads = 0;
+      live.srcReloaded = false;
+      live.noVideoSignal = false;
+      live.hevcConfirmed = false;
+      live.noVideoChecked = false;
+      live.channelAt = Date.now();
+      live.startedAt = live.channelAt;
+      live.manualPick = url || "";
+      live.manualWarned = false;
+      showOverlay(true);
+      trySource();
+      closeSrcPick(true);
+    }
+    toast(url ? "Fonte alterada." : "Fonte automática restaurada.", "ok");
   }
   function showLoad(on, txt) {
     var el = $("#pvLoad");
@@ -8958,6 +9279,33 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       scheduleHide();
     });
     $("#pvBack").addEventListener("click", requestClosePlayer);
+    $("#pvSrc").addEventListener("click", function () {
+      openSrcPick("vod");
+    });
+    $("#srcCancel").addEventListener("click", function () {
+      closeSrcPick(true);
+    });
+    $("#srcSave").addEventListener("click", function () {
+      applySrcPick();
+    });
+    $("#srcPick").addEventListener("click", function (e) {
+      if (e.target === $("#srcPick")) closeSrcPick(true);
+    });
+    $("#srcList").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-srcopt]");
+      if (!b) return;
+      selectSrcOpt(b.getAttribute("data-srcopt") || "");
+    });
+    $("#srcList").addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        var b = e.target.closest("[data-srcopt]");
+        if (b) {
+          e.preventDefault();
+          e.stopPropagation();
+          selectSrcOpt(b.getAttribute("data-srcopt") || "");
+        }
+      }
+    });
     $("#pvBig").addEventListener("click", function () {
       diagEvent(vodDiagType(), vodDiagInfo({
         event: pvVideo.paused ? "play" : "pause"
@@ -9222,7 +9570,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       conta: '<div class="cfgsec-h"><h3>Conta</h3><span class="sp"></span><span class="ubadge ' + st.key + '">' + esc(st.label) + '</span></div>' + '<div class="cfgkv"><span>Nome</span><b>' + esc(a.name || "Assinante") + '</b></div>' + '<div class="cfgkv"><span>Código</span><b>' + esc(a.code) + '</b></div>' + '<div class="cfgkv"><span>Validade</span><b>' + esc(a.expiresAt ? fmtDate(a.expiresAt) : "—") + '</b></div>' + '<div class="cfgkv"><span>Este aparelho</span><b>' + esc(thisNick || "Sem apelido") + '</b></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="logout">Sair da conta</button></div>',
       dispositivos: '<div class="cfgsec-h"><h3>Meus dispositivos</h3><span class="sp"></span><span class="mut">' + used + ' de ' + limit + '</span></div>' + (devHtml || '<div class="cfg-note">Nenhum dispositivo vinculado.</div>') + '<div class="cfg-note' + (used <= 1 ? " warn" : "") + '">' + (used <= 1 ? "É necessário manter pelo menos 1 aparelho vinculado." : "Ao desvincular um aparelho, a vaga é liberada para outro.") + '</div>',
       telas: '<div class="cfgsec-h"><h3>Telas</h3><span class="sp"></span><span class="mut">' + used + ' em uso</span></div>' + '<div class="cfgkv"><span>Telas contratadas</span><b>' + limit + '</b></div>' + (req ? '<div class="cfg-note warn">Solicitação de <b>' + esc(req.want) + ' telas</b> em análise.</div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cancel-request">Cancelar solicitação</button></div>' : '<div class="cfg-actions">' + '<button class="btn sm" type="button" data-cfgact="request-more"' + (limit >= MAX_SCREENS ? " disabled" : "") + '>+ Solicitar mais telas</button>' + '<button class="btn sm" type="button" data-cfgact="request-less"' + (limit <= 1 ? " disabled" : "") + '>− Solicitar redução</button>' + '</div><div class="cfg-note">Pedidos de alteração passam pela administração.</div>'),
-      prefs: '<div class="cfgsec-h"><h3>Preferências</h3></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '<label class="cfgrow" for="cfgShowPad"><span><b>Controle visível na tela</b><small>Mostra um controle de setas no canto inferior direito para navegar com o mouse na TV.</small></span><input type="checkbox" id="cfgShowPad" /></label>' + '<label class="cfgrow" for="cfgShowKbps"><span><b>Exibir taxa de download</b><small>Mostra a taxa de rede em KB/s no canto superior direito do player.</small></span><input type="checkbox" id="cfgShowKbps" /></label>',
+      prefs: '<div class="cfgsec-h"><h3>Preferências</h3></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '<label class="cfgrow" for="cfgShowPad"><span><b>Controle visível na tela</b><small>Mostra um controle de setas no canto inferior direito para navegar com o mouse na TV.</small></span><input type="checkbox" id="cfgShowPad" /></label>' + '<label class="cfgrow" for="cfgShowKbps"><span><b>Exibir taxa de download</b><small>Mostra a taxa de rede em KB/s no canto superior direito do player.</small></span><input type="checkbox" id="cfgShowKbps" /></label>' + '<label class="cfgrow" for="cfgManualSource"><span><b>Permitir escolha manual de fonte</b><small>Mostra o botão de fontes no player (TV ao vivo, filmes e séries) para trocar a fonte manualmente.</small></span><input type="checkbox" id="cfgManualSource" /></label>',
       status: '<div class="cfgsec-h"><h3>Status dos canais</h3></div><div class="cfgstat" id="cfgStatus"></div>'
     };
     if (!panels[cfgSection]) cfgSection = "conta";
@@ -9237,6 +9585,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (pcb) pcb.checked = !!state.settings.showPad;
     var kcb = $("#cfgShowKbps");
     if (kcb) kcb.checked = state.settings.showKbps !== false;
+    var mcb = $("#cfgManualSource");
+    if (mcb) mcb.checked = state.settings.manualSource !== false;
     var stEl = $("#cfgStatus");
     if (stEl) {
       var total = state.channels.length;
@@ -9547,6 +9897,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         saveSettings();
         refreshNetKbps();
         toast(e.target.checked ? "Taxa de download ativada." : "Taxa de download desativada.", e.target.checked ? "ok" : "");
+      } else if (e.target && e.target.id === "cfgManualSource") {
+        state.settings.manualSource = !!e.target.checked;
+        saveSettings();
+        refreshSrcBtn();
+        toast(e.target.checked ? "Escolha manual de fonte ativada." : "Escolha manual de fonte desativada.", e.target.checked ? "ok" : "");
       }
     });
     m.addEventListener("click", function (e) {
@@ -10050,6 +10405,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function scopeKey() {
     if (notifState.open) return "notif";
+    if (srcPickActive()) return "srcpick";
     if (player && !player.classList.contains("hidden")) return "player";
     if (detail && !detail.classList.contains("hidden")) return "detail";
     if (maratona && !maratona.classList.contains("hidden")) return "maratona";
@@ -10063,6 +10419,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return state.route ? "route:" + state.route : "chooser";
   }
   function scopeRoot() {
+    if (srcPickActive()) return $("#srcPick");
     if (player && !player.classList.contains("hidden")) return player;
     if (detail && !detail.classList.contains("hidden")) return detail;
     if (maratona && !maratona.classList.contains("hidden")) return maratona;
@@ -10104,6 +10461,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function initialFocus(key) {
     key = key || scopeKey();
     if (key === "notif") return $("#notifOk");
+    if (key === "srcpick") return $("#srcList .srcopt.on") || $("#srcList .srcopt");
     if (key === "player") return $("#pvPlay") || $("#pvBack");
     if (key === "detail") return $("#dResume") || $("#dPlay") || $("#detailClose");
     if (key === "maratona") return $("#mList .m-play") || $("#mBody button") || $("#mClose");
@@ -10478,6 +10836,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     pad.addEventListener("click", run);
   }
   function goBackTV() {
+    if (srcPickActive()) {
+      closeSrcPick(true);
+      return;
+    }
     if (live.expanded) {
       exitLiveExpand();
       return;
@@ -10562,7 +10924,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         goBackTV();
         return;
       }
-      if (player && !player.classList.contains("hidden")) return;
+      if (player && !player.classList.contains("hidden") && !srcPickActive()) return;
       var ok = key === "Enter" || key === "Select" || key === "Accept" || key === "OK" || keyId === "Enter" || code === 13 || code === 23 || code === 66;
       if (ok) {
         setTvMode();
@@ -10701,7 +11063,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
       if (e.key === "Escape") {
         var handled = true;
-        if (live.expanded) exitLiveExpand();else if (!player.classList.contains("hidden")) requestClosePlayer();else if (!detail.classList.contains("hidden")) requestCloseDetail();else if (!maratona.classList.contains("hidden")) requestCloseMaratona();else {
+        if (srcPickActive()) closeSrcPick(true);else if (live.expanded) exitLiveExpand();else if (!player.classList.contains("hidden")) requestClosePlayer();else if (!detail.classList.contains("hidden")) requestCloseDetail();else if (!maratona.classList.contains("hidden")) requestCloseMaratona();else {
           var cfg = $("#liveCfg");
           if (cfg && !cfg.classList.contains("hidden")) closeLiveCfg();else handled = false;
         }
@@ -10716,6 +11078,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var interactive = /BUTTON|A|INPUT|TEXTAREA|SELECT/.test(tag);
       if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
       if (!player.classList.contains("hidden")) {
+        if (srcPickActive()) return;
         if (e.code === "Space" && !interactive) {
           e.preventDefault();
           if (pvVideo.paused) pvVideo.play().catch(function () {});else pvVideo.pause();
@@ -10739,6 +11102,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         return;
       }
       if (state.route === "live" && live.video) {
+        if (srcPickActive()) return;
         if (e.code === "Space" && !interactive) {
           e.preventDefault();
           if (live.video.paused) live.video.play().catch(function () {});else live.video.pause();
