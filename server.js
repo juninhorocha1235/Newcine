@@ -422,8 +422,10 @@ function parseCanais(text) {
     if (line.startsWith("canal:")) { cur = { name: line.slice(6).trim(), category: "", logo: "", fontes: [] }; blocks.push(cur); last = null; }
     else if (cur && line.startsWith("categoria:")) cur.category = line.slice(10).trim();
     else if (cur && line.startsWith("logo:")) cur.logo = line.slice(5).trim();
-    else if (cur && line.startsWith("fonte:")) { last = { url: line.slice(6).trim(), quality: "" }; if (last.url) cur.fontes.push(last); }
+    else if (cur && line.startsWith("fonte:")) { last = { url: line.slice(6).trim(), quality: "", referer: "", agente: "" }; if (last.url) cur.fontes.push(last); }
     else if (cur && last && line.startsWith("qualidade:")) last.quality = line.slice(10).trim();
+    else if (cur && last && line.startsWith("referer:")) last.referer = line.slice(8).trim();
+    else if (cur && last && line.startsWith("agente:")) last.agente = line.slice(7).trim();
   }
   return blocks.filter((b) => b.name && b.fontes.length);
 }
@@ -435,7 +437,12 @@ function buildChannels(blocks) {
     let key = base, n = 2;
     while (used.has(key)) key = base + "_" + n++;
     used.add(key);
-    const fontes = b.fontes.map((f) => ({ url: f.url, qualidade: f.quality || "" }));
+    const fontes = b.fontes.map((f) => {
+      const o = { url: f.url, qualidade: f.quality || "" };
+      if (f.referer) o.referer = f.referer;
+      if (f.agente) o.agente = f.agente;
+      return o;
+    });
     out[key] = { active: true, classificacao: "", disabled: false, episode: "", group: b.category || "", icon: b.logo || "", image: b.logo || "", name: b.name, order: i, season: "", url: fontes[0].url, fontes };
   });
   return out;
@@ -449,11 +456,40 @@ let channelMeta = { lastCheck: 0, lastFull: 0 };
 let channelsSig = "";
 let channelBusy = false;
 
-async function fetchLimited(url, timeoutMs, cap = 400000) {
+const probeHeaders = new Map();
+function rememberHeaders(url, h) {
+  if (!url || !h) return;
+  const referer = String(h.referer || h.referrer || "");
+  const agente = String(h.agente || h.userAgent || "");
+  if (!referer && !agente) return;
+  probeHeaders.set(url, { referer, agente });
+  try { probeHeaders.set(new URL(url).origin, { referer, agente }); } catch (e) {}
+}
+function sourceHeaders(url, h) {
+  let info = h || null;
+  if (!info) {
+    info = probeHeaders.get(url) || null;
+    if (!info) { try { info = probeHeaders.get(new URL(url).origin) || null; } catch (e) {} }
+  }
+  const referer = String(info && (info.referer || info.referrer) || "");
+  const agente = String(info && (info.agente || info.userAgent) || "");
+  const out = { "user-agent": agente || PROBE_UA, accept: "*/*" };
+  if (referer) out.referer = referer;
+  return out;
+}
+function rememberSource(c) {
+  if (!c) return;
+  const all = [{ url: c.url }, ...((c.fontes || []))];
+  for (const f of all) {
+    if (f && f.url && (f.referer || f.agente)) rememberHeaders(f.url, f);
+  }
+}
+
+async function fetchLimited(url, timeoutMs, cap = 400000, hdr) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const r = await fetch(url, { headers: { "user-agent": PROBE_UA, accept: "*/*" }, signal: ctrl.signal, redirect: "follow" });
+    const r = await fetch(url, { headers: sourceHeaders(url, hdr), signal: ctrl.signal, redirect: "follow" });
     const ct = r.headers.get("content-type") || "";
     const finalUrl = r.url || url;
     if (!r.body) return { ok: r.ok, status: r.status, text: await r.text(), ct, finalUrl };
@@ -583,7 +619,7 @@ async function probeSegment(mediaUrl, playlistText) {
   const t = setTimeout(() => ctrl.abort(), Math.min(PROBE_TIMEOUT, 12000));
   const started = Date.now();
   try {
-    const r = await withHost(su, () => fetch(su, { headers: { "user-agent": PROBE_UA, accept: "*/*" }, signal: ctrl.signal, redirect: "follow" }));
+    const r = await withHost(su, () => fetch(su, { headers: sourceHeaders(su), signal: ctrl.signal, redirect: "follow" }));
     if (!r.ok) return { ok: false, unknown: !r.status || r.status >= 500 || r.status === 408 || [401, 403, 429, 451].includes(r.status), reason: "segmento HTTP " + r.status };
     if (/text\/html/i.test(r.headers.get("content-type") || "")) return { ok: false, reason: "segmento invalido" };
     const ct = String(r.headers.get("content-type") || "").toLowerCase();
@@ -623,9 +659,10 @@ async function probeSegment(mediaUrl, playlistText) {
   } finally { clearTimeout(t); }
 }
 
-async function probeSource(url) {
+async function probeSource(url, hdr) {
   if (!/^https?:\/\//i.test(url || "")) return { ok: false, reason: "URL invalida" };
-  const r = await withHost(url, () => fetchLimited(url, PROBE_TIMEOUT));
+  if (hdr) rememberHeaders(url, hdr);
+  const r = await withHost(url, () => fetchLimited(url, PROBE_TIMEOUT, 400000, hdr));
   if (!r.ok) {
     const unknown = !r.status || r.status >= 500 || r.status === 408 || [401, 403, 429, 451].includes(r.status);
     return { ok: false, unknown, reason: "HTTP " + r.status + (r.err ? " " + r.err : "") };
@@ -678,6 +715,7 @@ function sourcePref(u) {
 }
 
 async function probeChannel(c) {
+  rememberSource(c);
   const urls = channelSources(c);
   if (!urls.length) return { ok: false, reason: "sem fontes" };
   const deadline = Date.now() + PROBE_DEADLINE;
@@ -752,6 +790,7 @@ async function ensureChannelCtx() {
       name: c.name,
     });
   }
+  Object.values(channelsObj).forEach(rememberSource);
   const meta = await getJSON("/channel_meta.json");
   if (meta) channelMeta = { lastCheck: Number(meta.lastCheck) || 0, lastFull: Number(meta.lastFull) || 0 };
 }
@@ -779,10 +818,24 @@ function applyProbeResults(results) {
       if (!wasOnline) { since = now; log("canal DE VOLTA:", c.name); }
       online = true; fails = 0; reason = ""; kind = r.kind || kind;
       const sameUrl = !!r.url && r.url === prev.playUrl;
-      if (r.url) playUrl = r.url;
-      // O codec e da URL preferida. Se a fonte mudou, nao herda o codec antigo.
-      if (r.codec) codec = r.codec;
-      else if (!sameUrl) codec = "";
+      const listedForUrl = !!r.url && (r.url === c.url || (c.fontes || []).some((f) => f.url === r.url));
+      // Nunca gravar uma fonte HEVC como preferida: WebView/TV costuma decodificar
+      // so H.264; se so houver HEVC, mantem a fonte mas sinaliza em codec. Se a
+      // preferida anterior ainda for valida na lista, preserva para nao regredir.
+      const prevStillListed = !!playUrl && (playUrl === c.url || (c.fontes || []).some((f) => f.url === playUrl));
+      if (r.codec === "hevc") {
+        if (!prevStillListed || playUrl === r.url) {
+          log("canal so HEVC:", c.name, "-", r.url);
+          codec = "hevc";
+          if (!sameUrl) { /* mantem playUrl atual se existir; senao aponta para r.url */ }
+          if (!playUrl) playUrl = r.url;
+        }
+      } else {
+        if (r.url && listedForUrl) playUrl = r.url;
+        // O codec e da URL preferida. Se a fonte mudou, nao herda o codec antigo.
+        if (r.codec) codec = r.codec;
+        else if (!sameUrl) codec = "";
+      }
       if (r.url && !sameUrl) log("canal FONTE OK:", c.name, "-", r.url, codec || kind || "");
     } else if (r.unknown) {
       if (!wasOnline) { since = now; log("canal DE VOLTA (restrito):", c.name); }
@@ -790,8 +843,15 @@ function applyProbeResults(results) {
       kind = r.kind || kind;
     } else {
       fails += 1;
-      if (wasOnline) { since = now; log("canal FORA DO AR:", c.name, "-", r.reason); }
+      if (wasOnline) { since = now; log("canal FORA DO AR:", c.name, "-", r.reason || "sem resposta"); }
       online = false; reason = r.reason || "sem resposta";
+      // Se a fonte preferida morreu de vez (404/410/403) e existe outra na lista,
+      // limpa playUrl/codec antigos para o app nao insistir na URL morta.
+      const dead = /HTTP (404|410|403)/i.test(reason);
+      if (dead && playUrl && !(r.url && r.url === playUrl)) {
+        const listed = [c.url].concat((c.fontes || []).map((f) => f.url)).filter(Boolean);
+        if (listed.length && !listed.includes(playUrl)) { playUrl = ""; codec = ""; }
+      }
     }
     const st = { online, since, checkedAt: now, fails, reason, url: c.url, playUrl, codec, name: c.name, kind };
     channelRuntime.set(key, st);
@@ -876,7 +936,12 @@ async function refreshChannelsFromSource() {
   const changed = [], removed = [];
   for (const [k, c] of Object.entries(chans)) {
     const old = channelsObj[k];
-    if (!old || old.url !== c.url) changed.push(k);
+    if (!old || old.url !== c.url) { changed.push(k); continue; }
+    // Mudancas na lista de fontes (inclusive referer/agente) tambem exigem
+    // novo teste: a fonte preferida antiga pode ter saido da lista.
+    const fa = (old.fontes || []).map((f) => [f.url, f.referer || "", f.agente || ""].join("|")).join("\n");
+    const fb = (c.fontes || []).map((f) => [f.url, f.referer || "", f.agente || ""].join("|")).join("\n");
+    if (fa !== fb) changed.push(k);
   }
   for (const k of Object.keys(channelsObj)) if (!chans[k]) removed.push(k);
   const d = diffCatalog(channelsObj, chans);
@@ -885,6 +950,7 @@ async function refreshChannelsFromSource() {
   channelsObj = chans;
   channelsSig = sig;
   writeCacheJson("channels.json", chans);
+  Object.values(chans).forEach(rememberSource);
   reconcileChannels(chans);
   if (removed.length) {
     const del = {};

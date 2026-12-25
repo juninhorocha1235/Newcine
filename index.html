@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-24.1" name="nc-build"/>
-<meta content="1.0.28" name="nc-version"/>
+<meta content="2026-12-25.1" name="nc-build"/>
+<meta content="1.0.29" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -314,7 +314,9 @@
 
   /* live overlay controls */
   .lui{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;justify-content:space-between;opacity:0;transition:.25s;pointer-events:none}
-  .lui.show{opacity:1;pointer-events:auto}
+  .lui.show{opacity:1}
+  .lui-top,.lui-bottom{position:relative;z-index:1;pointer-events:none}
+  .lui.show .lui-top button,.lui.show .lui-bottom button,.lui.show .lui-top input,.lui.show .lui-bottom input,.lui.show .lui-top .live-badge{pointer-events:auto}
   .lui:before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.7),transparent 30%);z-index:-1}
   .lui-top{display:flex;align-items:center;gap:10px;padding:14px 16px}
   .lui-top svg,.lui-bottom svg{width:21px;height:21px}
@@ -1125,7 +1127,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.28.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.29.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -1267,6 +1269,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     external: false,
     stats: 0,
     ok: false,
+    loading: false,
     expanded: false,
     uiTimer: 0,
     showUI: null,
@@ -5759,6 +5762,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     v.addEventListener("playing", function () {
       live.ok = true;
+      live.loading = false;
       live.srcReloads = 0;
       clearTimeout(live.watchdog);
       setStatus("live");
@@ -5820,14 +5824,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
     }
     v.addEventListener("click", function () {
-      if (!live.expanded) enterLiveExpand();else showUI();
+      // Clique/tap no vídeo só revela os controles; expandir é ação explícita
+      // (botão tela cheia), para o WebView/TV não expandir sozinho ao trocar fonte.
+      showUI();
     });
     if (lui) lui.addEventListener("click", function (e) {
-      if (e.target.closest && e.target.closest("button,input")) {
+      if (!(e.target.closest && e.target.closest("button,input"))) {
         if (live.expanded) showUI();
-        return;
       }
-      if (live.expanded) showUI();else enterLiveExpand();
     }, true);
     var lsrc = $("#lSrc");
     if (lsrc) lsrc.addEventListener("click", function (e) {
@@ -5949,6 +5953,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function enterLiveExpand() {
     if (live.expanded) return;
+    // Tela cheia só é válida quando há imagem de fato; durante carregamento
+    // ou canal fora do ar o overlay precisa continuar visível/acessível.
+    var v = live.video;
+    if (!v || !live.ok || v.readyState < 2) {
+      if (live.showUI) live.showUI();
+      return;
+    }
     live.expanded = true;
     diagAct("expand", {
       type: "live",
@@ -5956,7 +5967,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       id: liveId()
     });
     syncLiveFull();
-    var v = live.video;
     if (v && v.muted && !live.userMuted) {
       v.muted = false;
       if (!v.volume) v.volume = 1;
@@ -6135,6 +6145,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function selectOffline(c, silent) {
     liveProbeSeq++;
+    live.loading = false;
     state.currentChannel = c;
     $$("#chlist .ch").forEach(function (x) {
       return x.classList.toggle("on", x.dataset.ch === c.id);
@@ -6568,6 +6579,44 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return rankUrl(a.u) - rankUrl(b.u) || a.i - b.i;
     }).map(function (x) { return x.u; });
   }
+  function srcHdrMap() {
+    var map = {};
+    try {
+      var c = state.currentChannel;
+      if (c) {
+        var arr = (c.fontes || []).slice();
+        arr.push({ url: c.url });
+        arr.forEach(function (f) {
+          if (!f || !f.url) return;
+          if (f.referer || f.agente) map[f.url] = { referer: f.referer || "", agente: f.agente || "" };
+        });
+      }
+    } catch (e) {}
+    return map;
+  }
+  function srcHeadersFor(u) {
+    var out = {};
+    try {
+      var m = srcHdrMap(),
+        h = m[u];
+      if (!h) {
+        var o = "", uo = null;
+        try { uo = new URL(u); o = uo.origin; } catch (e) {}
+        if (o) {
+          for (var k in m) {
+            try {
+              if (new URL(k).origin === o) { h = m[k]; break; }
+            } catch (e) {}
+          }
+        }
+      }
+      if (h) {
+        if (h.referer) out.Referer = h.referer;
+        if (h.agente) out["User-Agent"] = h.agente;
+      }
+    } catch (e) {}
+    return out;
+  }
   function hlsTuned(isLive) {
     var legacy = isLegacyUi();
     var cfg = {
@@ -6624,6 +6673,24 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       cfg.maxMaxBufferLength = legacy ? 40 : 32;
       cfg.maxBufferSize = (legacy ? 40 : 32) * 1000 * 1000;
     }
+    // Fontes que exigem Referer/User-Agent (ex.: redecanais) recebem os cabeçalhos
+    // declarados em canais.txt; navegadores ignoram cabeçalhos proibidos, mas
+    // WebViews/players que permitem aplicar o header passam a funcionar.
+    cfg.xhrSetup = function (xhr, u) {
+      var h = srcHeadersFor(u);
+      for (var k in h) { try { xhr.setRequestHeader(k, h[k]); } catch (e) {} }
+    };
+    cfg.fetchSetup = function (ctx, u) {
+      try {
+        var h = srcHeadersFor(u);
+        var base = ctx && ctx.headers ? Object.assign({}, ctx.headers) : {};
+        for (var k in h) base[k] = h[k];
+        if (ctx) ctx.headers = base;
+        return new Request(u, ctx || {});
+      } catch (e) {
+        return new Request(u, ctx || {});
+      }
+    };
     return cfg;
   }
   function preferNativeHls(v, url) {
@@ -7044,6 +7111,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             gen = ++live.gen;
             clearTimeout(live.watchdog);
             live.ok = false;
+            live.loading = true;
             live.nativeTried = false;
             live.noVideoSignal = false;
             live.hevcConfirmed = false;
@@ -7425,6 +7493,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     stopNetKbps("live");
     live.video = null;
     live.ok = false;
+    live.loading = false;
   }
   function ensureMovieFull(_x32) {
     return _ensureMovieFull.apply(this, arguments);
@@ -8003,7 +8072,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var hls = /\.m3u8(?:\?|#|$)|m3u8|\.txt(?:\?|#|$)/i.test(url);
       var opts = { method: "GET", mode: "cors", credentials: "omit", redirect: "follow" };
       if (controller) opts.signal = controller.signal;
-      if (!hls) opts.headers = { Range: "bytes=0-1" };
+      var hdr0 = srcHeadersFor(url);
+      if (!hls) opts.headers = Object.assign({ Range: "bytes=0-1" }, hdr0);
+      else if (Object.keys(hdr0).length) opts.headers = hdr0;
       fetch(url, opts).then(function (response) {
         if (!response || response.type === "opaque") return finish({ status: "unknown", reason: "resposta sem acesso CORS" });
         if (response.status >= 400) return finish({ status: "fail", reason: "HTTP " + response.status });
@@ -8026,7 +8097,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           if (!seg) return finish({ status: "ok", reason: "playlist HLS respondeu (sem segmentos listados ainda)" });
           var segUrl;
           try { segUrl = new URL(seg, base).href; } catch (e) { segUrl = seg; }
-          var segOpts = { method: "GET", mode: "cors", credentials: "omit", cache: "no-store", redirect: "follow", headers: { Range: "bytes=0-1023" } };
+          var segHdr = Object.assign({ Range: "bytes=0-1023" }, srcHeadersFor(segUrl));
+          var segOpts = { method: "GET", mode: "cors", credentials: "omit", cache: "no-store", redirect: "follow", headers: segHdr };
           if (controller) segOpts.signal = controller.signal;
           return fetch(segUrl, segOpts).then(function (sr) {
             if (!sr || sr.type === "opaque") return finish({ status: "unknown", reason: "playlist ok; segmento sem CORS" });
@@ -8907,6 +8979,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       live.startedAt = live.channelAt;
       live.manualPick = url || "";
       live.manualWarned = false;
+      if (live.expanded) exitLiveExpand();
       showOverlay(true);
       trySource();
       closeSrcPick(true);
@@ -9969,7 +10042,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             });
             if (c2) startChannel(c2);
           }, 80);
-        } else startChannel(c);
+        } else if (!(state.currentChannel && state.currentChannel.id === c.id && (live.ok || live.loading))) startChannel(c);
+        else if (live.showUI) live.showUI();
       });
     });
     $$("[data-movie], [data-serie]", app).forEach(function (el) {
@@ -10780,7 +10854,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (!restoreFocus(scopeKey())) moveFocus("down");
       return;
     }
-    if (typeof a.click === "function") a.click();
+    if (typeof a.click === "function") {
+      // OK sobre o canal atual não deve reiniciar a reprodução.
+      var ch = a.closest && a.closest("#chlist .ch");
+      if (ch && ch.classList.contains("on") && state.currentChannel && ch.getAttribute("data-ch") === String(state.currentChannel.id) && (live.ok || live.loading)) return;
+      a.click();
+    }
   }
   function refreshPad() {
     var pad = $("#screenPad");
@@ -10950,7 +11029,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           if (!restoreFocus(scopeKey())) moveFocus("down");
           return;
         }
-        if (typeof a.click === "function") a.click();
+        if (typeof a.click === "function") {
+          var ch0 = a.closest && a.closest("#chlist .ch");
+          if (ch0 && ch0.classList.contains("on") && state.currentChannel && ch0.getAttribute("data-ch") === String(state.currentChannel.id) && (live.ok || live.loading)) {
+            if (live.showUI) live.showUI();
+            return;
+          }
+          a.click();
+        }
         return;
       }
       var dirs = {
@@ -11143,6 +11229,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         live.video.load();
       } catch (e) {}
     }
+    live.loading = false;
     showOverlay(false);
     var empty = $("#stageEmpty");
     if (empty) {
