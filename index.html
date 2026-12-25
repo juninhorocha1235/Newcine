@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-25.1" name="nc-build"/>
-<meta content="1.0.29" name="nc-version"/>
+<meta content="2026-12-25.2" name="nc-build"/>
+<meta content="1.0.30" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1127,7 +1127,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.29.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.30.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -6428,16 +6428,25 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function srcLabel(u, i) {
     var s = String(u || "");
-    var host = "";
-    try { host = new URL(s).hostname; } catch (e) { host = ""; }
-    if (!host) host = s.split("/")[0] || "";
-    host = host.replace(/^www\./i, "");
-    var kind = /^https:\/\//i.test(s) ? "HTTPS" : /^http:\/\//i.test(s) ? "HTTP" : "";
-    if (/error\.txt(\?|#|$)/i.test(s)) kind = kind || "HLS";
-    if (/\.m3u8(\?|#|$)/i.test(s)) kind = kind || "HLS";
+    var kind = "";
+    if (/\.m3u8(\?|#|$)|error\.txt(\?|#|$)/i.test(s)) kind = "HLS";
+    else if (/\.mpd(\?|#|$)/i.test(s)) kind = "DASH";
+    else if (/\.(mp4|m4v|mkv|webm)(\?|#|$)/i.test(s)) kind = "MP4";
+    else if (/^https:\/\//i.test(s)) kind = "HTTPS";
+    else if (/^http:\/\//i.test(s)) kind = "HTTP";
+    var q = "";
+    try {
+      var fontes = [];
+      if (srcPickMode === "vod") {
+        var it = vod.ctx && (vod.ctx.item || vod.ctx);
+        fontes = (it && it.fontes) || [];
+      } else if (state.currentChannel) fontes = state.currentChannel.fontes || [];
+      var f = fontes.find(function (x) { return x && x.url === u; });
+      if (f) q = f.qualidade || f.quality || f.versao || "";
+    } catch (e) {}
     return {
-      title: "Fonte " + (i + 1) + (host ? " · " + host : ""),
-      sub: s,
+      title: "Fonte " + (i + 1),
+      sub: q || "Fonte alternativa",
       kind: kind
     };
   }
@@ -8887,10 +8896,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var cur = srcPickCurrent();
     var saved = srcPickAllowed() ? srcPickGet(srcPickMode === "vod" ? vodPickKey(vod.ctx || {}) : livePickKey(state.currentChannel && state.currentChannel.id)) : null;
     if (!srcPickSel) srcPickSel = saved && saved.url || "";
-    var html = '<button class="srcopt' + (!srcPickSel ? " on" : "") + '" type="button" data-srcopt="" role="radio" aria-checked="' + (!srcPickSel ? "true" : "false") + '">' + '<span class="sradio"></span>' + '<span class="smain"><b>Automático</b><small>O app escolhe a melhor fonte disponível.</small></span>' + "</button>";
+    var html = '<button class="srcopt' + (!srcPickSel ? " on" : "") + '" type="button" data-srcidx="-1" role="radio" aria-checked="' + (!srcPickSel ? "true" : "false") + '">' + '<span class="sradio"></span>' + '<span class="smain"><b>Automático</b><small>O app escolhe a melhor fonte disponível.</small></span>' + "</button>";
     list.forEach(function (u, i) {
       var lab = srcLabel(u, i);
-      html += '<button class="srcopt' + (srcPickSel === u ? " on" : "") + '" type="button" data-srcopt="' + esc(u) + '" role="radio" aria-checked="' + (srcPickSel === u ? "true" : "false") + '">' + '<span class="sradio"></span>' + '<span class="smain"><b>' + esc(lab.title) + "</b><small>" + esc(lab.sub) + "</small></span>" + (lab.kind ? '<span class="stag">' + esc(lab.kind) + "</span>" : "") + srcTag(u) + (u === cur ? '<span class="stag cur">TOCANDO</span>' : "") + "</button>";
+      html += '<button class="srcopt' + (srcPickSel === u ? " on" : "") + '" type="button" data-srcidx="' + i + '" role="radio" aria-checked="' + (srcPickSel === u ? "true" : "false") + '">' + '<span class="sradio"></span>' + '<span class="smain"><b>' + esc(lab.title) + "</b><small>" + esc(lab.sub) + "</small></span>" + (lab.kind ? '<span class="stag">' + esc(lab.kind) + "</span>" : "") + srcTag(u) + (u === cur ? '<span class="stag cur">TOCANDO</span>' : "") + "</button>";
     });
     if (!list.length) html += '<div class="srcfoot"><span class="mut">Nenhuma fonte disponível para este item.</span></div>';
     box.innerHTML = html;
@@ -9365,17 +9374,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (e.target === $("#srcPick")) closeSrcPick(true);
     });
     $("#srcList").addEventListener("click", function (e) {
-      var b = e.target.closest("[data-srcopt]");
+      var b = e.target.closest("[data-srcidx]");
       if (!b) return;
-      selectSrcOpt(b.getAttribute("data-srcopt") || "");
+      var i = Number(b.getAttribute("data-srcidx"));
+      selectSrcOpt(i < 0 ? "" : srcPickCandidates()[i] || "");
     });
     $("#srcList").addEventListener("keydown", function (e) {
       if (e.key === "Enter" || e.key === " ") {
-        var b = e.target.closest("[data-srcopt]");
+        var b = e.target.closest("[data-srcidx]");
         if (b) {
           e.preventDefault();
           e.stopPropagation();
-          selectSrcOpt(b.getAttribute("data-srcopt") || "");
+          var i = Number(b.getAttribute("data-srcidx"));
+          selectSrcOpt(i < 0 ? "" : srcPickCandidates()[i] || "");
         }
       }
     });
