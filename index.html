@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-25.2" name="nc-build"/>
-<meta content="1.0.30" name="nc-version"/>
+<meta content="2026-12-25.3" name="nc-build"/>
+<meta content="1.0.31" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -316,7 +316,8 @@
   .lui{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;justify-content:space-between;opacity:0;transition:.25s;pointer-events:none}
   .lui.show{opacity:1}
   .lui-top,.lui-bottom{position:relative;z-index:1;pointer-events:none}
-  .lui.show .lui-top button,.lui.show .lui-bottom button,.lui.show .lui-top input,.lui.show .lui-bottom input,.lui.show .lui-top .live-badge{pointer-events:auto}
+   .lui.show .lui-top button,.lui.show .lui-bottom button,.lui.show .lui-top input,.lui.show .lui-bottom input,.lui.show .lui-top .live-badge{pointer-events:auto}
+   .stage-card.expanded .lui-top button,.stage-card.expanded .lui-bottom button,.stage-card.expanded .lui-top input,.stage-card.expanded .lui-bottom input{pointer-events:auto}
   .lui:before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.7),transparent 30%);z-index:-1}
   .lui-top{display:flex;align-items:center;gap:10px;padding:14px 16px}
   .lui-top svg,.lui-bottom svg{width:21px;height:21px}
@@ -829,7 +830,7 @@
   /* ---------- controle na tela (setas) ---------- */
   html.pad-on,html.pad-on *{cursor:auto!important}
   html.pad-on .pbtn,html.pad-on .pbtn *{cursor:pointer!important}
-  .screenpad{position:fixed;right:22px;bottom:22px;width:168px;height:168px;z-index:75;border-radius:50%;
+   .screenpad{position:fixed;right:22px;bottom:22px;width:168px;height:168px;z-index:140;border-radius:50%;
     background:radial-gradient(circle at 35% 28%,#2b303b,#111319 72%);
     border:1px solid rgba(255,255,255,.14);
     box-shadow:0 14px 34px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08);
@@ -1127,7 +1128,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.30.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.31.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -5791,18 +5792,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     v.addEventListener("volumechange", syncLiveMute);
     var wrap = $("#stage");
     var lui = $("#lui");
-    var hideUI = function hideUI() {
-      if (live.expanded) {
-        var a = document.activeElement;
-        if (a && a.closest && a.closest("#stageCard")) {
-          try {
-            a.blur();
-          } catch (e) {}
-        }
-      }
-      if (lui) lui.classList.remove("show");
-      if (wrap) wrap.classList.remove("ui");
-    };
+     var hideUI = function hideUI() {
+       if (lui) lui.classList.remove("show");
+       if (wrap) wrap.classList.remove("ui");
+     };
     var showUI = function showUI() {
       if (lui) lui.classList.add("show");
       if (wrap) wrap.classList.add("ui");
@@ -5823,16 +5816,18 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         passive: true
       });
     }
-    v.addEventListener("click", function () {
-      // Clique/tap no vídeo só revela os controles; expandir é ação explícita
-      // (botão tela cheia), para o WebView/TV não expandir sozinho ao trocar fonte.
-      showUI();
-    });
-    if (lui) lui.addEventListener("click", function (e) {
-      if (!(e.target.closest && e.target.closest("button,input"))) {
-        if (live.expanded) showUI();
-      }
-    }, true);
+     v.addEventListener("click", function () {
+       if (!live.expanded) {
+         enterLiveExpand();
+         return;
+       }
+       showUI();
+     });
+     if (lui) lui.addEventListener("click", function (e) {
+       if (e.target.closest && e.target.closest("button,input")) return;
+       if (live.expanded) showUI();
+       else enterLiveExpand();
+     }, true);
     var lsrc = $("#lSrc");
     if (lsrc) lsrc.addEventListener("click", function (e) {
       e.stopPropagation();
@@ -5974,10 +5969,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       v.play().catch(function () {});
     }
     if (live.showUI) live.showUI();
-    if (tvMode) {
-      var b = $("#lExit");
-      if (b) focusEl(b);
-    }
+    var b = $("#lExit") || $("#lPlay") || $("#lFull");
+    if (b) focusEl(b);
   }
   function exitLiveExpand() {
     if (!live.expanded) return false;
@@ -10343,8 +10336,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function isShown(el) {
     if (!el || !el.isConnected) return false;
     if (el.closest && el.closest(".hidden")) return false;
+    var liveCtrl = !!(live.expanded && el.closest && el.closest("#lui"));
     var st = getComputedStyle(el);
-    if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) return false;
+    if (st.display === "none" || st.visibility === "hidden") return false;
+    if (!liveCtrl && Number(st.opacity) === 0) return false;
     var r = el.getBoundingClientRect();
     return r.width > 3 && r.height > 3;
   }
@@ -10531,11 +10526,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (el.tagName === "INPUT" && el.type === "hidden") return;
       if (el.tagName === "VIDEO" || el.tagName === "AUDIO") return;
       if (el.closest && el.closest(".hidden")) return;
-      if (el.closest && el.closest(".lui") && !el.closest(".lui.show")) return;
+      if (el.closest && el.closest(".lui") && !el.closest(".lui.show") && !live.expanded) return;
       if (el.closest && el.closest("[inert]")) return;
+      var liveCtrl = !!(live.expanded && el.closest && el.closest("#lui"));
       var st = getComputedStyle(el);
-      if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) return;
-      if (st.pointerEvents === "none") return;
+      if (st.display === "none" || st.visibility === "hidden") return;
+      if (!liveCtrl && Number(st.opacity) === 0) return;
+      if (!liveCtrl && st.pointerEvents === "none") return;
       var r = el.getBoundingClientRect();
       if (r.width <= 3 || r.height <= 3) return;
       if (rects) rects.set(el, r);
@@ -10551,7 +10548,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (key === "detail") return $("#dResume") || $("#dPlay") || $("#detailClose");
     if (key === "maratona") return $("#mList .m-play") || $("#mBody button") || $("#mClose");
     if (key === "cfg") return $("#cfgBody .cfgsec-btn.on") || $("#cfgBody button:not([disabled])") || $("#cfgClose");
-    if (key === "live-expanded") return $("#stageCard button") || $("#catPrev");
+    if (key === "live-expanded") return $("#lExit") || $("#lPlay") || $("#lFull") || $("#stageCard button");
     if (key === "entry") return $("#refCode") || $("#refGo") || $("#entry button");
     if (key === "login") return $("#lgCode") || $("#lgEnter");
     if (key === "chooser") return $(".who-card");
@@ -10644,7 +10641,48 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function overlapLen(a1, a2, b1, b2) {
     return Math.max(0, Math.min(a2, b2) - Math.max(a1, b1));
   }
+  function liveOverlayMove(dir) {
+    if (!live.expanded) return false;
+    if (live.showUI) live.showUI();
+    var ids = ["lExit", "lPlay", "lMute", "lSrc", "lFav", "lFull"];
+    var items = ids.map(function (id) {
+      return document.getElementById(id);
+    }).filter(function (el) {
+      return isShown(el);
+    });
+    if (!items.length) return false;
+    var cur = document.activeElement;
+    var i = items.indexOf(cur);
+    if (i < 0) {
+      focusEl(items[0]);
+      return true;
+    }
+    if (dir === "left") {
+      focusEl(items[i > 0 ? i - 1 : items.length - 1]);
+      return true;
+    }
+    if (dir === "right") {
+      focusEl(items[i + 1 < items.length ? i + 1 : 0]);
+      return true;
+    }
+    var top = items.filter(function (el) {
+      return el.closest && el.closest(".lui-top");
+    });
+    var bot = items.filter(function (el) {
+      return el.closest && el.closest(".lui-bottom");
+    });
+    if (dir === "down" && top.indexOf(cur) >= 0 && bot.length) {
+      focusEl(bot[0]);
+      return true;
+    }
+    if (dir === "up" && bot.indexOf(cur) >= 0 && top.length) {
+      focusEl(top[0]);
+      return true;
+    }
+    return true;
+  }
   function moveFocus(dir) {
+    if (liveOverlayMove(dir)) return true;
     var tbCur = document.activeElement;
     if (tbCur && tbCur.closest && tbCur.closest(".topbar") && (dir === "left" || dir === "right")) {
       var tb = tbCur.closest(".topbar");
@@ -10843,6 +10881,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function padMove(dir) {
     if (!padEnabled()) return;
+    if (live.expanded && live.showUI) live.showUI();
     if (!restoreFocus(scopeKey())) return;
     moveFocus(dir);
     var a = document.activeElement;
@@ -10860,6 +10899,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function padOk() {
     if (!padEnabled()) return;
+    if (live.expanded && live.showUI) live.showUI();
     var a = document.activeElement;
     if (!a || a === document.body || insidePad(a) || !isShown(a)) {
       if (!restoreFocus(scopeKey())) moveFocus("down");
@@ -10989,6 +11029,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (notifState.open) return;
       if (live.expanded && live.showUI) live.showUI();
+      if (live.expanded) {
+        var liveAf = document.activeElement;
+        if (!liveAf || liveAf === document.body || !(liveAf.closest && liveAf.closest("#stageCard"))) {
+          restoreFocus("live-expanded");
+        }
+      }
       var tag = e.target && e.target.tagName || "";
       var key = typeof e.key === "string" ? e.key : "";
       var code = e.keyCode || e.which || 0;
