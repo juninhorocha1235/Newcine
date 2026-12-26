@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-26.1" name="nc-build"/>
-<meta content="1.0.32" name="nc-version"/>
+<meta content="2026-12-26.2" name="nc-build"/>
+<meta content="1.0.33" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1130,7 +1130,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var FIREBASE_API_KEY = "AIzaSyDtBLSFYeK6XjTi_RBbagmBP4kaNSghmMM";
   var FIREBASE_AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.32.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.33.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -1678,7 +1678,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       ["featured", function () { return true; }],
       ["epg", function () { return true; }],
       ["config", function () { return true; }],
-      ["notifications", function () { return true; }],
+      ["notifications", function (auth) { return !!auth; }],
       ["ratings", function (auth) { return !!auth; }],
       ["channel_requests", function (auth) { return !!auth; }],
       ["accounts", function (auth) { return true; }],
@@ -10295,7 +10295,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             notifState.polling = true;
             _context59.p = 2;
             _context59.n = 3;
-            return readPublic("/notifications.json");
+            return (authEnsure().then(function (ok) {
+              return ok ? authDbJson("/notifications.json") : null;
+            })).then(function (r) {
+              if (!r || !r.ok) return null;
+              return r.json();
+            }).catch(function () {
+              return {};
+            });
           case 3:
             raw = _context59.v;
             seen = notifSeenSet();
