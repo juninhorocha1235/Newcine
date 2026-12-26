@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-25.3" name="nc-build"/>
-<meta content="1.0.31" name="nc-version"/>
+<meta content="2026-12-26.1" name="nc-build"/>
+<meta content="1.0.32" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1127,8 +1127,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
 
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
+  var FIREBASE_API_KEY = "AIzaSyDtBLSFYeK6XjTi_RBbagmBP4kaNSghmMM";
+  var FIREBASE_AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.31.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.32.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -1235,6 +1237,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     branding: null,
     updates: null,
     authReady: false,
+    authUid: "",
+    authEmail: "",
+    authScheme: "idb",
     appStarted: false,
     nick: {
       forced: false,
@@ -1245,7 +1250,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var auth = {
     timer: 0,
     lastCheck: 0,
-    stopping: false
+    stopping: false,
+    idToken: "",
+    refreshToken: "",
+    expiresAt: 0,
+    uid: "",
+    email: "",
+    refreshing: null
   };
   var live = {
     video: null,
@@ -1516,7 +1527,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             } catch (e) {}
             _context6.p = 1;
             _context6.n = 2;
-            return getJSON("/config/branding.json");
+            return readPublic("/config/branding.json");
           case 2:
             b = _context6.v;
             if (b) {
@@ -1656,6 +1667,210 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       dismissUpdate(Number(cfg.versionCode) || 0);
     });
   }
+  function dbRules() {
+    if (state.dbRules) return state.dbRules;
+    var rows = [
+      ["channels", function () { return true; }],
+      ["channel_status", function () { return true; }],
+      ["movies", function () { return true; }],
+      ["series", function () { return true; }],
+      ["series_eps", function () { return true; }],
+      ["featured", function () { return true; }],
+      ["epg", function () { return true; }],
+      ["config", function () { return true; }],
+      ["notifications", function () { return true; }],
+      ["ratings", function (auth) { return !!auth; }],
+      ["channel_requests", function (auth) { return !!auth; }],
+      ["accounts", function (auth) { return true; }],
+      ["sessions", function (auth) { return !!auth; }],
+      ["player_diag", function (auth) { return !!auth; }]
+    ];
+    state.dbRules = rows;
+    return rows;
+  }
+  function dbReadAllowed(path, auth) {
+    var root = String(path || "").replace(/^\/+/, "").split("/")[0];
+    var rule = null;
+    dbRules().forEach(function (r) { if (r[0] === root) rule = r[1]; });
+    return rule ? !!rule(auth) : !!auth;
+  }
+  function authApi(method, payload) {
+    return fetch(FIREBASE_AUTH_URL + method + "?key=" + encodeURIComponent(FIREBASE_API_KEY), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload || {})
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null;
+        try { j = JSON.parse(t); } catch (e) {}
+        if (!r.ok) {
+          var code = j && j.error && j.error.message || "HTTP " + r.status;
+          var err = new Error(code);
+          err.code = code;
+          throw err;
+        }
+        return j || {};
+      });
+    });
+  }
+  function authStoreTokens(cred) {
+    cred = cred || {};
+    auth.idToken = cred.idToken || "";
+    auth.refreshToken = cred.refreshToken || auth.refreshToken || "";
+    auth.expiresAt = Date.now() + Math.max(60, Number(cred.expiresIn) || 3600) * 1000;
+    auth.uid = cred.localId || auth.uid || "";
+    auth.email = cred.email || auth.email || "";
+    try {
+      localStorage.setItem("newcine.auth.v1", JSON.stringify({
+        uid: auth.uid,
+        email: auth.email,
+        refreshToken: auth.refreshToken,
+        at: Date.now()
+      }));
+    } catch (e) {}
+  }
+  function authClearTokens() {
+    auth.idToken = "";
+    auth.refreshToken = "";
+    auth.expiresAt = 0;
+    auth.uid = "";
+    auth.email = "";
+    try { localStorage.removeItem("newcine.auth.v1"); } catch (e) {}
+  }
+  function authSaved() {
+    try {
+      var o = JSON.parse(localStorage.getItem("newcine.auth.v1") || "null");
+      return o && o.refreshToken ? o : null;
+    } catch (e) { return null; }
+  }
+  function authErrorText(code) {
+    var c = String(code || "");
+    if (/INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND|INVALID_PASSWORD|USER_DISABLED/.test(c)) return "Código ou PIN inválidos.";
+    if (/EMAIL_EXISTS/.test(c)) return "Este código já está cadastrado.";
+    if (/WEAK_PASSWORD/.test(c)) return "Senha inválida.";
+    if (/TOO_MANY_ATTEMPTS/.test(c)) return "Muitas tentativas. Aguarde alguns minutos.";
+    if (/NETWORK|Failed to fetch|Tempo limite/i.test(c)) return "Falha ao entrar. Verifique sua conexão.";
+    return "Falha ao entrar. Verifique sua conexão.";
+  }
+  function authSignIn(code, pin) {
+    var email = String(code) + "@newcine.app";
+    var pw = "nc" + String(code) + String(pin);
+    return authApi("signInWithPassword", { email: email, password: pw, returnSecureToken: true }).then(function (j) {
+      authStoreTokens(j);
+      return j;
+    });
+  }
+  function authSignUp(code, pin) {
+    var email = String(code) + "@newcine.app";
+    var pw = "nc" + String(code) + String(pin);
+    return authApi("signUp", { email: email, password: pw, returnSecureToken: true }).then(function (j) {
+      authStoreTokens(j);
+      return j;
+    });
+  }
+  function authRefresh() {
+    if (auth.refreshing) return auth.refreshing;
+    var saved = authSaved();
+    var rt = auth.refreshToken || saved && saved.refreshToken;
+    if (!rt) return Promise.resolve(false);
+    auth.refreshing = fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(FIREBASE_API_KEY), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ grant_type: "refresh_token", refresh_token: rt })
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        if (!r.ok) { var e = new Error(j && j.error && j.error.message || "HTTP " + r.status); throw e; }
+        return { idToken: j.id_token, refreshToken: j.refresh_token, expiresIn: j.expires_in, localId: j.user_id, email: auth.email };
+      });
+    }).then(function (j) {
+      authStoreTokens(j);
+      return true;
+    }).catch(function () {
+      authClearTokens();
+      return false;
+    }).then(function (ok) {
+      auth.refreshing = null;
+      return ok;
+    });
+    return auth.refreshing;
+  }
+  function authEnsure() {
+    if (auth.idToken && Date.now() < auth.expiresAt - 60000) return Promise.resolve(true);
+    if (auth.refreshing) return auth.refreshing;
+    if (!auth.idToken && authSaved()) return authRefresh();
+    return Promise.resolve(!!auth.idToken);
+  }
+  function authTokenForDb() {
+    return auth.idToken ? "?auth=" + encodeURIComponent(auth.idToken) : "";
+  }
+  function authAttach(pathAndQuery) {
+    var p = String(pathAndQuery || "");
+    if (!auth.idToken || /[?&]auth=/.test(p)) return p;
+    return p + (p.indexOf("?") >= 0 ? "&" : "?") + "auth=" + encodeURIComponent(auth.idToken);
+  }
+  function authDbFetch(pathAndQuery, init) {
+    return authEnsure().then(function () {
+      return fetchWithTimeout(DB + authAttach(pathAndQuery), tvMode ? 12000 : 18000, init);
+    });
+  }
+  function authDbJson(pathAndQuery, init) {
+    return authDbFetch(pathAndQuery, init).then(function (r) {
+      if (r.status === 401 || r.status === 403) return authRefresh().then(function (ok) {
+        if (!ok) throw new Error("HTTP " + r.status);
+        return authDbFetch(pathAndQuery, init);
+      });
+      return r;
+    });
+  }
+  function authDbFetchRetry(pathAndQuery, opts) {
+    var tries = opts && opts.tries || 3;
+    var timeout = opts && opts.timeout || 20000;
+    var lastErr = null;
+    function attempt(i) {
+      return authEnsure().then(function () {
+        var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        var timer = ctl ? setTimeout(function () { ctl.abort(); }, timeout) : 0;
+        return fetch(DB + authAttach(pathAndQuery), {
+          cache: "no-store",
+          signal: ctl ? ctl.signal : undefined,
+          timeout: timeout
+        }).then(function (r) {
+          if (timer) clearTimeout(timer);
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        }, function (e) {
+          if (timer) clearTimeout(timer);
+          throw e;
+        });
+      }).catch(function (e) {
+        lastErr = e;
+        if (i + 1 < tries) return new Promise(function (res) { setTimeout(res, 500 * (i + 1)); }).then(function () { return attempt(i + 1); });
+        throw lastErr || new Error("Falha na conexao");
+      });
+    }
+    return attempt(0);
+  }
+  function authWarmSession() {
+    var saved = authSaved();
+    var code = savedCode();
+    if (!saved && !code) return Promise.resolve(false);
+    if (saved && saved.refreshToken) {
+      return authEnsure().then(function (ok) {
+        if (!ok) return false;
+        if (state.authUid && state.account) return true;
+        return true;
+      });
+    }
+    if (code) {
+      var cred = savedCredentials();
+      if (!cred || String(cred.code) !== String(code)) return Promise.resolve(false);
+      return authSignIn(code, cred.pin).then(function () { return true; }).catch(function () {
+        authClearTokens();
+        return false;
+      });
+    }
+    return Promise.resolve(false);
+  }
   // Limita requisições que poderiam ficar penduradas em navegadores de Smart TV.
   // O timeout não altera o formato de resposta esperado pelo restante do aplicativo.
   function fetchWithTimeout(url, timeoutMs, init) {
@@ -1685,225 +1900,54 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
   }
   function getJSON(_x) {
-    return _getJSON.apply(this, arguments);
+    return authDbJson(_x).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
   }
-  function _getJSON() {
-    _getJSON = _asyncToGenerator(_regenerator().m(function _callee8(pathAndQuery) {
-      var r;
-      return _regenerator().w(function (_context8) {
-        while (1) switch (_context8.n) {
-          case 0:
-            _context8.n = 1;
-            return fetchWithTimeout(DB + pathAndQuery, tvMode ? 12000 : 18000);
-          case 1:
-            r = _context8.v;
-            if (r.ok) {
-              _context8.n = 2;
-              break;
-            }
-            throw new Error("HTTP " + r.status);
-          case 2:
-            return _context8.a(2, r.json());
-        }
-      }, _callee8);
-    }));
-    return _getJSON.apply(this, arguments);
+  function readPublic(path) {
+    return fetchWithTimeout(DB + path, tvMode ? 12000 : 18000).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+  }
+  function readAuth(path) {
+    return authEnsure().then(function (ok) {
+      if (!ok) throw new Error("AUTH_REQUIRED");
+      return authDbJson(path);
+    }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
   }
   function getJSONRetry(_x2, _x3) {
-    return _getJSONRetry.apply(this, arguments);
-  }
-  function _getJSONRetry() {
-    _getJSONRetry = _asyncToGenerator(_regenerator().m(function _callee9(pathAndQuery, opts) {
-      var tries, timeout, lastErr, _loop, _ret, i;
-      return _regenerator().w(function (_context0) {
-        while (1) switch (_context0.n) {
-          case 0:
-            tries = opts && opts.tries || 3;
-            timeout = opts && opts.timeout || 20000;
-            lastErr = null;
-            _loop = _regenerator().m(function _loop(i) {
-              var ctl, timer, r, _t7, _t8;
-              return _regenerator().w(function (_context9) {
-                while (1) switch (_context9.p = _context9.n) {
-                  case 0:
-                    ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
-                    timer = ctl ? setTimeout(function () {
-                      return ctl.abort();
-                    }, timeout) : 0;
-                    _context9.p = 1;
-                    _context9.n = 2;
-                    return fetch(DB + pathAndQuery, {
-                      cache: "no-store",
-                      signal: ctl ? ctl.signal : undefined,
-                      timeout: timeout
-                    });
-                  case 2:
-                    r = _context9.v;
-                    if (r.ok) {
-                      _context9.n = 3;
-                      break;
-                    }
-                    throw new Error("HTTP " + r.status);
-                  case 3:
-                    _context9.n = 4;
-                    return r.json();
-                  case 4:
-                    _t7 = _context9.v;
-                    return _context9.a(2, {
-                      v: _t7
-                    });
-                  case 5:
-                    _context9.p = 5;
-                    _t8 = _context9.v;
-                    lastErr = _t8;
-                    if (!(i + 1 < tries)) {
-                      _context9.n = 6;
-                      break;
-                    }
-                    _context9.n = 6;
-                    return new Promise(function (res) {
-                      return setTimeout(res, 500 * (i + 1));
-                    });
-                  case 6:
-                    _context9.p = 6;
-                    if (timer) clearTimeout(timer);
-                    return _context9.f(6);
-                  case 7:
-                    return _context9.a(2);
-                }
-              }, _loop, null, [[1, 5, 6, 7]]);
-            });
-            i = 0;
-          case 1:
-            if (!(i < tries)) {
-              _context0.n = 4;
-              break;
-            }
-            return _context0.d(_regeneratorValues(_loop(i)), 2);
-          case 2:
-            _ret = _context0.v;
-            if (!_ret) {
-              _context0.n = 3;
-              break;
-            }
-            return _context0.a(2, _ret.v);
-          case 3:
-            i++;
-            _context0.n = 1;
-            break;
-          case 4:
-            throw lastErr || new Error("Falha na conexao");
-          case 5:
-            return _context0.a(2);
-        }
-      }, _callee9);
-    }));
-    return _getJSONRetry.apply(this, arguments);
+    return authDbFetchRetry(_x2, _x3);
   }
   function patchJSON(_x4, _x5) {
-    return _patchJSON.apply(this, arguments);
-  }
-  function _patchJSON() {
-    _patchJSON = _asyncToGenerator(_regenerator().m(function _callee0(pathAndQuery, body) {
-      var r;
-      return _regenerator().w(function (_context1) {
-        while (1) switch (_context1.n) {
-          case 0:
-            _context1.n = 1;
-            return fetchWithTimeout(DB + pathAndQuery, tvMode ? 12000 : 18000, {
-              method: "PATCH",
-              headers: {
-                "content-type": "application/json"
-              },
-              body: JSON.stringify(body)
-            });
-          case 1:
-            r = _context1.v;
-            if (r.ok) {
-              _context1.n = 2;
-              break;
-            }
-            throw new Error("HTTP " + r.status);
-          case 2:
-            return _context1.a(2, r.json());
-        }
-      }, _callee0);
-    }));
-    return _patchJSON.apply(this, arguments);
+    return authDbJson(_x4, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(_x5)
+    }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
   }
   function deleteJSON(_x6) {
-    return _deleteJSON.apply(this, arguments);
-  }
-  function _deleteJSON() {
-    _deleteJSON = _asyncToGenerator(_regenerator().m(function _callee1(pathAndQuery) {
-      var r, _t9;
-      return _regenerator().w(function (_context10) {
-        while (1) switch (_context10.p = _context10.n) {
-          case 0:
-            _context10.n = 1;
-            return fetchWithTimeout(DB + pathAndQuery, tvMode ? 12000 : 18000, {
-              method: "DELETE"
-            });
-          case 1:
-            r = _context10.v;
-            if (r.ok) {
-              _context10.n = 2;
-              break;
-            }
-            throw new Error("HTTP " + r.status);
-          case 2:
-            _context10.p = 2;
-            _context10.n = 3;
-            return r.json();
-          case 3:
-            return _context10.a(2, _context10.v);
-          case 4:
-            _context10.p = 4;
-            _t9 = _context10.v;
-            return _context10.a(2, null);
-        }
-      }, _callee1, null, [[2, 4]]);
-    }));
-    return _deleteJSON.apply(this, arguments);
+    return authDbJson(_x6, { method: "DELETE" }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json().catch(function () { return null; });
+    }).catch(function () { return null; });
   }
   function putJSON(_x7, _x8) {
-    return _putJSON.apply(this, arguments);
-  }
-  function _putJSON() {
-    _putJSON = _asyncToGenerator(_regenerator().m(function _callee10(pathAndQuery, body) {
-      var r, _t0;
-      return _regenerator().w(function (_context11) {
-        while (1) switch (_context11.p = _context11.n) {
-          case 0:
-            _context11.n = 1;
-            return fetchWithTimeout(DB + pathAndQuery, tvMode ? 12000 : 18000, {
-              method: "PUT",
-              headers: {
-                "content-type": "application/json"
-              },
-              body: JSON.stringify(body)
-            });
-          case 1:
-            r = _context11.v;
-            if (r.ok) {
-              _context11.n = 2;
-              break;
-            }
-            throw new Error("HTTP " + r.status);
-          case 2:
-            _context11.p = 2;
-            _context11.n = 3;
-            return r.json();
-          case 3:
-            return _context11.a(2, _context11.v);
-          case 4:
-            _context11.p = 4;
-            _t0 = _context11.v;
-            return _context11.a(2, null);
-        }
-      }, _callee10, null, [[2, 4]]);
-    }));
-    return _putJSON.apply(this, arguments);
+    return authDbJson(_x7, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(_x8)
+    }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json().catch(function () { return null; });
+    });
   }
   var diag = {
     path: "",
@@ -2321,7 +2365,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _startReferralSignup() {
     _startReferralSignup = _asyncToGenerator(_regenerator().m(function _callee12() {
-      var input, btn, ref, all, a, codes, code, lookups, pin, lookup, salt, nc, np, step, done, _t10, _t11, _t12, _t13, _t14, _t15, _t16, _t17;
+      var input, btn, ref, referrerCode, referrerStatus, referrerBlocked, code, pin, nc, np, step, done, err;
       return _regenerator().w(function (_context13) {
         while (1) switch (_context13.p = _context13.n) {
           case 0:
@@ -2337,99 +2381,49 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             if (input) input.focus();
             return _context13.a(2);
           case 1:
-            if (btn) btn.disabled = true;
-            _context13.p = 2;
-            _context13.n = 3;
-            return getJSON("/accounts.json");
-          case 3:
-            _t10 = _context13.v;
-            if (_t10) {
-              _context13.n = 4;
-              break;
-            }
-            _t10 = {};
-          case 4:
-            all = _t10;
             if (!(ref !== "00000")) {
-              _context13.n = 6;
+              _context13.n = 3;
               break;
             }
-            a = all[ref];
-            if (a) {
-              _context13.n = 5;
-              break;
-            }
-            throw new Error("Código de indicação inválido.");
-          case 5:
-            if (!(a.blocked === true || a.status === "bloqueado")) {
-              _context13.n = 6;
-              break;
-            }
-            throw new Error("Este código de indicação não está ativo.");
-          case 6:
-            codes = new Set(Object.keys(all));
-            code = "";
-            do {
-              code = String(10000 + Math.floor(Math.random() * 90000));
-            } while (codes.has(code));
-            lookups = new Set(Object.values(all).filter(Boolean).map(function (a) {
-              return a.pinLookup;
-            }).filter(Boolean));
-            pin = "", lookup = "";
-          case 7:
+            _context13.n = 2;
+            return Promise.all([
+              readPublic("/accounts/" + encodeURIComponent(ref) + "/code.json").catch(function () { return null; }),
+              readPublic("/accounts/" + encodeURIComponent(ref) + "/status.json").catch(function () { return null; }),
+              readPublic("/accounts/" + encodeURIComponent(ref) + "/blocked.json").catch(function () { return null; })
+            ]);
+          case 2:
+            referrerCode = _context13.v[0];
+            referrerStatus = _context13.v[1];
+            referrerBlocked = _context13.v[2];
+            if (!referrerCode) throw new Error("Código de indicação inválido.");
+            if (referrerBlocked === true || referrerStatus === "bloqueado") throw new Error("Este código de indicação não está ativo.");
+          case 3:
+            code = String(10000 + Math.floor(Math.random() * 90000));
             pin = String(1000 + Math.floor(Math.random() * 9000));
-            _context13.n = 8;
-            return sha256Hex("newcine-pin|" + pin);
-          case 8:
-            lookup = _context13.v;
-          case 9:
-            if (lookups.has(lookup)) {
-              _context13.n = 7;
-              break;
-            }
-          case 10:
-            salt = randHex(8);
-            _t11 = ref;
-            _t12 = code;
-            _t13 = pin;
-            _t14 = salt;
-            _context13.n = 11;
-            return pinHash(code, pin, salt);
-          case 11:
-            _t15 = _context13.v;
-            _t16 = lookup;
-            refPending = {
-              ref: _t11,
-              code: _t12,
-              pin: _t13,
-              salt: _t14,
-              pinHash: _t15,
-              pinLookup: _t16
-            };
-            nc = document.getElementById("refNewCode"), np = document.getElementById("refNewPin");
+            refPending = { ref: ref, code: code, pin: pin };
+            nc = document.getElementById("refNewCode"); np = document.getElementById("refNewPin");
             if (nc) nc.textContent = code;
             if (np) np.textContent = pin;
-            step = document.getElementById("refStep"), done = document.getElementById("refDone");
+            step = document.getElementById("refStep"); done = document.getElementById("refDone");
             if (step) step.classList.add("hidden");
             if (done) done.classList.remove("hidden");
             refErr2("");
-            setTimeout(function () {
-              focusAuthField(document.getElementById("refName"));
-            }, 80);
-            _context13.n = 13;
+            setTimeout(function () { focusAuthField(document.getElementById("refName")); }, 80);
+            _context13.n = 5;
             break;
-          case 12:
-            _context13.p = 12;
-            _t17 = _context13.v;
-            refErr(_t17 && _t17.message || "Falha ao validar o código.");
-          case 13:
-            _context13.p = 13;
+          case 4:
+            _context13.p = 4;
+            err = _context13.v;
+            refErr(err && err.message || "Falha ao validar o código.");
+            return _context13.f(4);
+          case 5:
+            _context13.p = 5;
             if (btn) btn.disabled = false;
-            return _context13.f(13);
-          case 14:
+            return _context13.f(5);
+          case 6:
             return _context13.a(2);
         }
-      }, _callee12, null, [[2, 12, 13, 14]]);
+      }, _callee12, null, [[1, 4, 5, 6]]);
     }));
     return _startReferralSignup.apply(this, arguments);
   }
@@ -2438,7 +2432,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _confirmReferralSignup() {
     _confirmReferralSignup = _asyncToGenerator(_regenerator().m(function _callee13() {
-      var btn, nameEl, name, now, pending, referrer, body, lc, lp, err, _t18;
+      var btn, nameEl, name, now, pending, referrer, body, lc, lp, attempt, err, nc, np;
       return _regenerator().w(function (_context14) {
         while (1) switch (_context14.p = _context14.n) {
           case 0:
@@ -2447,25 +2441,56 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             name = String(nameEl && nameEl.value || "").trim().replace(/\s+/g, " ");
             refErr2("");
             if (refPending) {
-              _context14.n = 1;
-              break;
-            }
-            refErr2("Refaça a indicação.");
-            return _context14.a(2);
-          case 1:
-            if (!(name.length < 3 || name.split(" ").filter(Boolean).length < 2)) {
+              _context14.p = 1;
               _context14.n = 2;
+              pending = refPending;
+              referrer = pending.ref !== "00000" ? pending.ref : "";
+              attempt = 0;
+            } else {
+              refErr2("Refaça a indicação.");
+              return _context14.a(2);
+            }
+            _context14.n = 3;
+            break;
+          case 2:
+            return _context14.a(2);
+          case 3:
+            if (!(name.length < 3 || name.split(" ").filter(Boolean).length < 2)) {
+              _context14.n = 4;
               break;
             }
             refErr2("Digite seu nome e sobrenome.");
             if (nameEl) nameEl.focus();
             return _context14.a(2);
-          case 2:
+          case 4:
             if (btn) btn.disabled = true;
-            _context14.p = 3;
+            _context14.p = 5;
+            if (!(attempt < 6)) {
+              _context14.n = 12;
+              break;
+            }
+            _context14.n = 6;
+            return authSignUp(pending.code, pending.pin).then(function () { return null; }).catch(function (e) { return e && (e.code || e.message) || "AUTH_FAIL"; });
+          case 6:
+            err = _context14.v;
+            if (!err) {
+              _context14.n = 12;
+              break;
+            }
+            if (!/EMAIL_EXISTS/.test(String(err))) {
+              return _context14.a(2, "Falha ao criar a conta: " + err);
+            }
+            attempt++;
+            pending.code = String(10000 + Math.floor(Math.random() * 90000));
+            pending.pin = String(1000 + Math.floor(Math.random() * 9000));
+            refPending = pending;
+            nc = document.getElementById("refNewCode"); np = document.getElementById("refNewPin");
+            if (nc) nc.textContent = pending.code;
+            if (np) np.textContent = pending.pin;
+            _context14.n = 4;
+            break;
+          case 12:
             now = Date.now();
-            pending = refPending;
-            referrer = pending.ref !== "00000" ? pending.ref : "";
             body = {
               code: pending.code,
               name: name,
@@ -2473,57 +2498,58 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               createdAt: now,
               expiresAt: now + 7 * 864e5,
               maxScreens: 1,
-              pinHash: pending.pinHash,
-              pinSalt: pending.salt,
-              pinLookup: pending.pinLookup,
+              pinHash: null,
+              pinSalt: null,
+              pinLookup: null,
+              authUid: auth.uid || "",
+              email: String(pending.code) + "@newcine.app",
+              authScheme: "code-pin",
               referralCode: pending.ref,
               referredBy: referrer,
               referralAt: now,
+              updatedAt: now,
               signup: "referral",
               blocked: false,
               notes: "Cadastro por indicação" + (referrer ? " de " + referrer : "")
             };
-            _context14.n = 4;
+            _context14.n = 13;
             return patchJSON("/accounts/" + encodeURIComponent(pending.code) + ".json", body);
-          case 4:
+          case 13:
             if (!referrer) {
-              _context14.n = 5;
+              _context14.n = 14;
               break;
             }
-            _context14.n = 5;
+            _context14.n = 14;
             return patchJSON("/accounts/" + encodeURIComponent(referrer) + "/referrals/" + encodeURIComponent(pending.code) + ".json", {
               code: pending.code,
               name: name,
               at: now
             });
-          case 5:
+          case 14:
             refPending = null;
             saveCredentials(pending.code, pending.pin);
-            lc = document.getElementById("lgCode"), lp = document.getElementById("lgPin");
+            lc = document.getElementById("lgCode"); lp = document.getElementById("lgPin");
             if (lc) lc.value = pending.code;
             if (lp) lp.value = pending.pin;
             hideEntry();
-            _context14.n = 6;
+            _context14.n = 15;
             return loginAccount(pending.code, pending.pin);
-          case 6:
+          case 15:
             err = _context14.v;
-            if (err) {
-              showLogin(err);
-            }
-            _context14.n = 8;
+            if (err) showLogin(err);
+            _context14.n = 17;
             break;
-          case 7:
-            _context14.p = 7;
-            _t18 = _context14.v;
-            refErr2("Falha ao criar a conta: " + (_t18 && _t18.message || "tente novamente."));
-          case 8:
-            _context14.p = 8;
+          case 16:
+            _context14.p = 16;
+            refErr2("Falha ao criar a conta: " + (_context14.v && _context14.v.message || "tente novamente."));
+          case 17:
+            _context14.p = 17;
             if (btn) btn.disabled = false;
-            return _context14.f(8);
-          case 9:
+            return _context14.f(17);
+          case 18:
             return _context14.a(2);
         }
-      }, _callee13, null, [[3, 7, 8, 9]]);
+      }, _callee13, null, [[5, 16, 17, 18]]);
     }));
     return _confirmReferralSignup.apply(this, arguments);
   }
@@ -2652,7 +2678,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 0:
             _context15.p = 0;
             _context15.n = 1;
-            return getJSON("/accounts/" + encodeURIComponent(String(code)) + ".json");
+            return readAuth("/accounts/" + encodeURIComponent(String(code)) + ".json");
           case 1:
             return _context15.a(2, _context15.v);
           case 2:
@@ -2832,61 +2858,53 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function _loginAccount() {
     _loginAccount = _asyncToGenerator(_regenerator().m(function _callee18(code, pin) {
-      var btn, a, ok, bad, devId, known, info, now, _info, _t20, _t21;
+      var btn, a, bad, devId, known, info, now, _info, authErr;
       return _regenerator().w(function (_context19) {
         while (1) switch (_context19.n) {
           case 0:
             btn = document.getElementById("lgEnter");
             _context19.n = 1;
-            return findAccount(code);
+            return authSignIn(code, pin).then(function () { return null; }).catch(function (e) { return e && (e.code || e.message) || "AUTH_FAIL"; });
           case 1:
+            authErr = _context19.v;
+            if (authErr) return _context19.a(2, authErrorText(authErr));
+            _context19.n = 2;
+            return findAccount(code);
+          case 2:
             a = _context19.v;
             if (a) {
-              _context19.n = 2;
+              _context19.n = 3;
               break;
             }
             return _context19.a(2, "Código ou PIN inválidos.");
-          case 2:
-            ok = false;
-            if (!a.pinHash) {
+          case 3:
+            if (!(auth.idToken && auth.email === String(code) + "@newcine.app")) {
+              return _context19.a(2, "Código ou PIN inválidos.");
+            }
+            if (!(auth.uid && a.authUid && String(a.authUid) !== String(auth.uid))) {
               _context19.n = 4;
               break;
             }
-            _context19.n = 3;
-            return pinHash(code, pin, a.pinSalt);
-          case 3:
-            _t20 = _context19.v;
-            _t21 = a.pinHash;
-            ok = _t20 === _t21;
-            _context19.n = 5;
-            break;
-          case 4:
-            if (a.pin) ok = String(a.pin) === String(pin);
-          case 5:
-            if (ok) {
-              _context19.n = 6;
-              break;
-            }
             return _context19.a(2, "Código ou PIN inválidos.");
-          case 6:
+          case 4:
             bad = checkAccount(a, {
               allowNew: true
             });
             if (!bad) {
-              _context19.n = 7;
+              _context19.n = 5;
               break;
             }
             return _context19.a(2, bad);
-          case 7:
+          case 5:
             devId = state.device.deviceId;
             known = !!accountDevices(a)[devId];
             if (known) {
-              _context19.n = 9;
+              _context19.n = 7;
               break;
             }
-            _context19.n = 8;
+            _context19.n = 6;
             return bindAccount(a);
-          case 8:
+          case 6:
             info = _context19.v;
             a.devices = Object.assign({}, a.devices || {}, _defineProperty({}, devId, info));
             if (!a.deviceId) {
@@ -2895,33 +2913,35 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }
             a.lastSeen = info.lastSeen;
             if (!a.maxScreens) a.maxScreens = 1;
-            _context19.n = 13;
+            _context19.n = 11;
             break;
-          case 9:
+          case 7:
             now = Date.now();
             _info = deviceInfo(state.device, now);
-            _context19.n = 10;
+            _context19.n = 8;
             return patchJSON("/accounts/" + encodeURIComponent(code) + ".json", {
               lastLogin: now,
               lastSeen: now
             });
-          case 10:
-            _context19.n = 11;
+          case 8:
+            _context19.n = 9;
             return patchJSON("/accounts/" + encodeURIComponent(code) + "/devices/" + encodeURIComponent(devId) + ".json", _info);
-          case 11:
-            _context19.n = 12;
+          case 9:
+            _context19.n = 10;
             return patchJSON("/sessions/" + encodeURIComponent(code) + "/" + encodeURIComponent(devId) + ".json", {
               code: code,
               lastSeen: now,
               deviceName: _info.deviceName
             });
-          case 12:
+          case 10:
             a.lastSeen = now;
             if (!a.maxScreens) a.maxScreens = 1;
             a.devices = Object.assign({}, a.devices || {}, _defineProperty({}, devId, Object.assign({}, accountDevices(a)[devId] || {}, _info)));
-          case 13:
+          case 11:
             state.account = a;
             state.restoreMsg = "";
+            state.authUid = auth.uid || "";
+            state.authEmail = auth.email || "";
             diagAct("login", {
               type: "app",
               name: a.name || "",
@@ -2933,7 +2953,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             hideLogin();
             if (btn) btn.disabled = false;
             if (!needsNickname(a)) {
-              _context19.n = 14;
+              _context19.n = 12;
               break;
             }
             showNickSetup({
@@ -2962,15 +2982,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               }()
             });
             return _context19.a(2, "");
-          case 14:
+          case 12:
             startHeartbeat();
             if (state.appStarted) {
-              _context19.n = 15;
+              _context19.n = 13;
               break;
             }
-            _context19.n = 15;
+            _context19.n = 13;
             return startApp();
-          case 15:
+          case 13:
             return _context19.a(2, "");
         }
       }, _callee18);
@@ -2994,53 +3014,75 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             return _context20.a(2, false);
           case 1:
             _context20.n = 2;
-            return findAccount(code);
+            return authWarmSession();
           case 2:
-            a = _context20.v;
-            if (a) {
-              _context20.n = 3;
-              break;
-            }
-            clearSession();
-            return _context20.a(2, false);
+            _context20.n = 3;
+            return authEnsure();
           case 3:
-            bad = checkAccount(a);
-            if (!bad) {
+            if (_context20.v) {
               _context20.n = 4;
               break;
             }
             clearSession();
-            state.restoreMsg = bad;
-            showLogin(bad);
             return _context20.a(2, false);
           case 4:
+            _context20.n = 5;
+            return findAccount(code);
+          case 5:
+            a = _context20.v;
+            if (a) {
+              _context20.n = 6;
+              break;
+            }
+            state.restoreMsg = auth.idToken ? "Código não encontrado." : "Entre novamente com seu código e PIN.";
+            clearSession();
+            return _context20.a(2, false);
+          case 6:
+            if (!(auth.email && a.email && auth.email.toLowerCase() !== String(a.email).toLowerCase())) {
+              _context20.n = 7;
+              break;
+            }
+            clearSession();
+            return _context20.a(2, false);
+          case 7:
+            bad = checkAccount(a);
+            if (!bad) {
+              _context20.n = 8;
+              break;
+            }
+            clearSession();
+            state.restoreMsg = bad;
+            return _context20.a(2, false);
+          case 8:
             state.account = a;
+            state.authUid = auth.uid || "";
+            state.authEmail = auth.email || "";
             now = Date.now();
-            _context20.p = 5;
-            _context20.n = 6;
+            _context20.p = 9;
+            _context20.n = 10;
             return patchJSON("/accounts/" + encodeURIComponent(code) + ".json", {
               lastSeen: now
             });
-          case 6:
-            _context20.n = 7;
+          case 10:
+            _context20.n = 11;
             return patchJSON("/accounts/" + encodeURIComponent(code) + "/devices/" + encodeURIComponent(state.device.deviceId) + ".json", deviceInfo(state.device, now));
-          case 7:
-            _context20.n = 8;
+          case 11:
+            _context20.n = 12;
             return patchJSON("/sessions/" + encodeURIComponent(code) + "/" + encodeURIComponent(state.device.deviceId) + ".json", {
               code: code,
               lastSeen: now,
               deviceName: deviceLabel(state.device)
             });
-          case 8:
-            _context20.n = 10;
+          case 12:
+            _context20.n = 14;
             break;
-          case 9:
-            _context20.p = 9;
+          case 13:
+            _context20.p = 13;
             _t22 = _context20.v;
-          case 10:
+          case 14:
             return _context20.a(2, true);
         }
-      }, _callee19, null, [[5, 9]]);
+      }, _callee19, null, [[9, 13]]);
     }));
     return _restoreSession.apply(this, arguments);
   }
@@ -3083,7 +3125,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }
             auth.lastCheck = now;
             _context21.n = 7;
-            return findAccount(state.account.code);
+            return authEnsure().then(function (ok) {
+              if (!ok) throw new Error("AUTH_REQUIRED");
+              return findAccount(state.account.code);
+            });
           case 7:
             a = _context21.v;
             bad = checkAccount(a);
@@ -3100,6 +3145,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 8:
             if (a) {
               state.account = a;
+              state.authUid = auth.uid || state.authUid;
+              state.authEmail = auth.email || state.authEmail;
               renderAuthUI();
             }
           case 9:
@@ -3562,7 +3609,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     stopHeartbeat();
     stopNotifications();
     clearSession();
+    authClearTokens();
     state.account = null;
+    state.authUid = "";
+    state.authEmail = "";
+    state.authScheme = "idb";
     state.appStarted = false;
     renderAuthUI();
     if (topbar) topbar.classList.add("hidden");
@@ -3854,7 +3905,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         while (1) switch (_context26.n) {
           case 0:
             _context26.n = 1;
-            return getJSON("/channels.json");
+            return readPublic("/channels.json");
           case 1:
             raw = _context26.v;
             state.channels = Object.entries(raw || {}).map(function (_ref4) {
@@ -4027,7 +4078,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             q = "/movies.json?orderBy=" + encodeURIComponent('"$key"') + "&limitToFirst=" + (PAGE + 1);
             if (state.movies.cursor) q += "&startAt=" + encodeURIComponent('"' + state.movies.cursor + '"');
             _context29.n = 4;
-            return getJSON(q);
+            return readPublic(q);
           case 4:
             raw = _context29.v;
             entries = Object.entries(raw || {}).map(function (_ref9) {
@@ -4227,7 +4278,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }
             _context32.p = 7;
             _context32.n = 8;
-            return getJSON("/movies.json");
+            return readPublic("/movies.json");
           case 8:
             raw = _context32.v;
             list = Object.entries(raw || {}).map(function (_ref1) {
@@ -4277,7 +4328,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function movieKeyIndex() {
     if (state.movies.keys && state.movies.keys.length) return Promise.resolve(state.movies.keys);
     if (movieKeyPromise) return movieKeyPromise;
-    movieKeyPromise = getJSONRetry("/movies.json?shallow=true", {
+    movieKeyPromise = authDbFetchRetry("/movies.json?shallow=true", {
       tries: 3,
       timeout: 60000
     }).then(function (d) {
@@ -4561,7 +4612,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             raw = null;
             _context36.p = 1;
             _context36.n = 2;
-            return getJSON("/featured.json");
+            return readPublic("/featured.json");
           case 2:
             raw = _context36.v;
             _context36.n = 4;
@@ -4618,7 +4669,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             _context37.p = 2;
             _t36 = state;
             _context37.n = 3;
-            return getJSON("/epg.json");
+            return readPublic("/epg.json");
           case 3:
             _t37 = _context37.v;
             if (_t37) {
@@ -4666,7 +4717,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             statusLoading = true;
             _context38.p = 2;
             _context38.n = 3;
-            return getJSON("/channel_status.json");
+            return readPublic("/channel_status.json");
           case 3:
             raw = _context38.v;
             if (raw) applyStatus(raw);
@@ -10235,7 +10286,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             notifState.polling = true;
             _context59.p = 2;
             _context59.n = 3;
-            return getJSON("/notifications.json");
+            return readPublic("/notifications.json");
           case 3:
             raw = _context59.v;
             seen = notifSeenSet();

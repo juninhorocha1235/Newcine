@@ -10,6 +10,8 @@ const env = {
   CHANNEL_CHECK_MS: process.env.CHANNEL_CHECK_MS || String(10 * 60 * 1000),
   CHANNEL_FULL_MS: process.env.CHANNEL_FULL_MS || String(30 * 60 * 1000),
   SYNC_MS: process.env.SYNC_MS || String(15 * 60 * 1000),
+  NC_ADMIN_EMAIL: process.env.NC_ADMIN_EMAIL || "painel@newcine.app",
+  NC_ADMIN_PASSWORD: process.env.NC_ADMIN_PASSWORD || "NcPainel#2026!7qZ9mKx",
 };
 
 function findScript(names) {

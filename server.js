@@ -71,6 +71,64 @@ const fs = require("fs");
 const path = require("path");
 
 const DB = (process.env.FIREBASE_DB_URL || "https://testewebapp-br-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || "AIzaSyDtBLSFYeK6XjTi_RBbagmBP4kaNSghmMM";
+const NC_ADMIN_EMAIL = process.env.NC_ADMIN_EMAIL || "";
+const NC_ADMIN_PASSWORD = process.env.NC_ADMIN_PASSWORD || "";
+const adminAuth = { idToken: "", refreshToken: "", expiresAt: 0, pending: null };
+function adminTokenFresh() {
+  return adminAuth.idToken && Date.now() < adminAuth.expiresAt - 60000;
+}
+async function adminRefresh() {
+  if (adminTokenFresh()) return adminAuth.idToken;
+  if (adminAuth.pending) return adminAuth.pending;
+  adminAuth.pending = (async () => {
+    try {
+      if (adminAuth.refreshToken) {
+        const r = await fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(FIREBASE_API_KEY), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ grant_type: "refresh_token", refresh_token: adminAuth.refreshToken })
+        });
+        if (r.ok) {
+          const j = await r.json();
+          adminAuth.idToken = j.id_token || "";
+          adminAuth.refreshToken = j.refresh_token || adminAuth.refreshToken;
+          adminAuth.expiresAt = Date.now() + (Number(j.expires_in) || 3600) * 1000;
+          return adminAuth.idToken;
+        }
+        adminAuth.refreshToken = "";
+      }
+      if (!NC_ADMIN_EMAIL || !NC_ADMIN_PASSWORD) return adminAuth.idToken || "";
+      const r = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + encodeURIComponent(FIREBASE_API_KEY), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: NC_ADMIN_EMAIL, password: NC_ADMIN_PASSWORD, returnSecureToken: true })
+      });
+      if (!r.ok) {
+        if (r.status === 400 || r.status === 401) {
+          log("admin auth falhou: " + (await r.text()).slice(0, 120));
+        }
+        return adminAuth.idToken || "";
+      }
+      const j = await r.json();
+      adminAuth.idToken = j.idToken || "";
+      adminAuth.refreshToken = j.refreshToken || "";
+      adminAuth.expiresAt = Date.now() + (Number(j.expiresIn) || 3600) * 1000;
+      return adminAuth.idToken;
+    } catch (e) {
+      log("admin auth erro:", e && e.message || e);
+      return adminAuth.idToken || "";
+    } finally {
+      adminAuth.pending = null;
+    }
+  })();
+  return adminAuth.pending;
+}
+async function adminQuery(pathAndQuery) {
+  const token = await adminRefresh();
+  if (!token) return pathAndQuery;
+  return pathAndQuery + (pathAndQuery.includes("?") ? "&" : "?") + "auth=" + encodeURIComponent(token);
+}
 const CANAIS_URL = process.env.CANAIS_URL || "https://canais-saimo.pages.dev/canais.txt";
 const FILMES_BASE = (process.env.FILMES_BASE || "https://filmes-saimo.pages.dev/").replace(/\/?$/, "/");
 const SYNC_MS = Math.max(60000, Number(process.env.SYNC_MS || 15 * 60 * 1000));
@@ -243,7 +301,7 @@ async function onlineNow() {
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 8000);
-      const r = await fetch(DB + "/.json?shallow=true", { headers: { "user-agent": UA, accept: "application/json" }, signal: ctrl.signal });
+      const r = await fetch(DB + await adminQuery("/.json?shallow=true"), { headers: { "user-agent": UA, accept: "application/json" }, signal: ctrl.signal });
       clearTimeout(t);
       if (r.ok || r.status === 401 || r.status === 403) return true;
     } catch (e) {}
@@ -270,7 +328,7 @@ function diffCatalog(prev, next) {
   return { patch, added, changed, removed, total: Object.keys(neu).length };
 }
 async function fetchCatalogKeys(path) {
-  const r = await fetch(DB + path + "?shallow=true", { headers: { "user-agent": UA, accept: "application/json" } });
+  const r = await fetch(DB + await adminQuery(path + "?shallow=true"), { headers: { "user-agent": UA, accept: "application/json" } });
   if (!r.ok) throw new Error("HTTP " + r.status);
   const j = await r.json();
   return new Set(j && typeof j === "object" ? Object.keys(j) : []);
@@ -324,7 +382,7 @@ async function getJSON(pathAndQuery, timeoutMs = 30000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const r = await fetch(DB + pathAndQuery, { headers: { "user-agent": UA, accept: "application/json" }, signal: ctrl.signal });
+    const r = await fetch(DB + await adminQuery(pathAndQuery), { headers: { "user-agent": UA, accept: "application/json" }, signal: ctrl.signal });
     if (!r.ok) return null;
     const txt = await r.text();
     return txt && txt !== "null" ? JSON.parse(txt) : null;
@@ -333,15 +391,15 @@ async function getJSON(pathAndQuery, timeoutMs = 30000) {
 }
 
 async function putJSON(pathAndQuery, body) {
-  const r = await fetch(DB + pathAndQuery, { method: "PUT", headers: { "content-type": "application/json", "user-agent": UA }, body: JSON.stringify(body) });
+  const r = await fetch(DB + await adminQuery(pathAndQuery), { method: "PUT", headers: { "content-type": "application/json", "user-agent": UA }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error("PUT " + pathAndQuery + " -> HTTP " + r.status + " " + (await r.text()).slice(0, 160));
 }
 async function patchJSON(pathAndQuery, body) {
-  const r = await fetch(DB + pathAndQuery, { method: "PATCH", headers: { "content-type": "application/json", "user-agent": UA }, body: JSON.stringify(body) });
+  const r = await fetch(DB + await adminQuery(pathAndQuery), { method: "PATCH", headers: { "content-type": "application/json", "user-agent": UA }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error("PATCH " + pathAndQuery + " -> HTTP " + r.status + " " + (await r.text()).slice(0, 160));
 }
 async function deleteNode(p) {
-  const r = await fetch(DB + p, { method: "DELETE", headers: { "user-agent": UA } });
+  const r = await fetch(DB + await adminQuery(p), { method: "DELETE", headers: { "user-agent": UA } });
   if (!r.ok) throw new Error("DELETE " + p + " -> HTTP " + r.status);
 }
 
@@ -1219,7 +1277,7 @@ async function backupNodes(nodes) {
   try {
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
     for (const n of nodes) {
-      const r = await fetch(DB + "/" + n + ".json", { headers: { "user-agent": UA } });
+      const r = await fetch(DB + await adminQuery("/" + n + ".json"), { headers: { "user-agent": UA } });
       if (!r.ok) { log("aviso: backup", n, "HTTP", r.status); continue; }
       const txt = await r.text();
       if (!txt || txt === "null") { log("aviso: backup", n, "vazio; mantendo o anterior"); continue; }
