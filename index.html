@@ -1752,6 +1752,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (/NETWORK|Failed to fetch|Tempo limite/i.test(c)) return "Falha ao entrar. Verifique sua conexão.";
     return "Falha ao entrar. Verifique sua conexão.";
   }
+  function authRegister(code, pin) {
+    return authApi("signUp", { email: String(code) + "@newcine.app", password: "nc" + String(code) + String(pin), returnSecureToken: true }).then(function (j) {
+      authStoreTokens(j);
+      return j;
+    });
+  }
   function authSignIn(code, pin) {
     var email = String(code) + "@newcine.app";
     var pw = "nc" + String(code) + String(pin);
@@ -2872,14 +2878,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             return findAccount(code);
           case 2:
             a = _context19.v;
-            if (a) {
+            if (!(auth.idToken && auth.email === String(code) + "@newcine.app")) {
+              return _context19.a(2, "Código ou PIN inválidos.");
+            }
+            if (!authErr && auth.uid) {
               _context19.n = 3;
               break;
             }
-            return _context19.a(2, "Código ou PIN inválidos.");
+            return _context19.a(2, authErrorText("INVALID_LOGIN_CREDENTIALS"));
           case 3:
-            if (!(auth.idToken && auth.email === String(code) + "@newcine.app")) {
-              return _context19.a(2, "Código ou PIN inválidos.");
+            if (!a) {
+              return _context19.a(2, "Conta não configurada. Fale com o suporte.");
             }
             if (!(auth.uid && a.authUid && String(a.authUid) !== String(auth.uid))) {
               _context19.n = 4;
