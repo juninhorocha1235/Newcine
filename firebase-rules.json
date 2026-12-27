@@ -147,18 +147,21 @@
     },
     "channel_requests": {
       ".read": "auth != null && root.child('config/adminUids').child(auth.uid).exists()",
-      ".write": "auth != null"
+      ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()",
+      "$key": {
+        ".write": "auth != null && newData.child('at').val() !== null && root.child('channels').child($key).exists()"
+      }
     },
     "ratings": {
-      ".read": "auth != null && root.child('config/adminUids').child(auth.uid).exists()",
+      ".read": "auth != null",
       ".write": "auth != null"
     },
     "accounts": {
       ".read": "auth != null && root.child('config/adminUids').child(auth.uid).exists()",
       ".write": false,
       "$code": {
-        ".read": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || data.child('authUid').val() === auth.uid || data.child('authUid').val() === null)",
-        ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || data.child('authUid').val() === auth.uid || (data.exists() && data.child('authUid').val() === null && auth.token.email === $code + '@newcine.app') || (!data.exists() && auth.token.email === $code + '@newcine.app'))",
+        ".read": "(auth != null && root.child('config/adminUids').child(auth.uid).exists()) || (auth != null && root.child('accounts').child($code).child('authUid').val() === auth.uid)",
+        ".write": "(auth != null && root.child('config/adminUids').child(auth.uid).exists()) || ((auth != null && auth.token.email === $code + '@newcine.app') && ((data.exists() && auth != null && root.child('accounts').child($code).child('authUid').val() === auth.uid && (newData.child('code').val() === data.child('code').val() && newData.child('status').val() === data.child('status').val() && newData.child('blocked').val() === data.child('blocked').val() && newData.child('maxScreens').val() === data.child('maxScreens').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('authUid').val() === data.child('authUid').val() && newData.child('email').val() === data.child('email').val() && newData.child('name').val() === data.child('name').val() && newData.child('notes').val() === data.child('notes').val() && newData.child('pinHash').val() === data.child('pinHash').val() && newData.child('pinSalt').val() === data.child('pinSalt').val() && newData.child('pinLookup').val() === data.child('pinLookup').val() && newData.child('pinChangedAt').val() === data.child('pinChangedAt').val() && newData.child('approvedAt').val() === data.child('approvedAt').val() && newData.child('signup').val() === data.child('signup').val() && newData.child('referralCode').val() === data.child('referralCode').val() && newData.child('referredBy').val() === data.child('referredBy').val() && newData.child('referralAt').val() === data.child('referralAt').val() && newData.child('authScheme').val() === data.child('authScheme').val() && newData.child('password').val() === data.child('password').val() && newData.child('devices').val() === data.child('devices').val() && newData.child('screenRequest').val() === data.child('screenRequest').val() && newData.child('referrals').val() === data.child('referrals').val() && ((newData.child('expiresAt').val() === data.child('expiresAt').val()) || (data.child('expiresAt').val() === null)))) || (!data.exists() && (newData.child('status').val() === 'teste' && newData.child('maxScreens').val() === 1 && newData.child('blocked').val() !== true && newData.child('expiresAt').val() <= now + 691200000 && (!newData.child('authUid').exists() || newData.child('authUid').val() === auth.uid) && (!newData.child('email').exists() || newData.child('email').val() === $code + '@newcine.app')))))",
         "code": {
           ".read": true,
           ".write": false
@@ -172,36 +175,43 @@
           ".write": false
         },
         "devices": {
-          ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || data.parent().child('authUid').val() === auth.uid)"
-        },
-        "referrals": {
-          ".read": "auth != null",
-          ".write": "auth != null"
+          ".write": "(auth != null && root.child('config/adminUids').child(auth.uid).exists()) || (auth != null && root.child('accounts').child($code).child('authUid').val() === auth.uid)"
         },
         "screenRequest": {
-          ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || data.parent().child('authUid').val() === auth.uid)"
+          ".write": "(auth != null && root.child('config/adminUids').child(auth.uid).exists()) || (auth != null && root.child('accounts').child($code).child('authUid').val() === auth.uid)"
+        },
+        "referrals": {
+          ".read": "(auth != null && root.child('config/adminUids').child(auth.uid).exists()) || (auth != null && root.child('accounts').child($code).child('authUid').val() === auth.uid)",
+          "$ref": {
+            ".write": "(auth != null && root.child('config/adminUids').child(auth.uid).exists()) || (auth != null && root.child('accounts').child($ref).child('referredBy').val() === $code && root.child('accounts').child($ref).child('authUid').val() === auth.uid && auth.token.email === $ref + '@newcine.app')"
+          }
         }
       }
     },
     "sessions": {
       ".read": "auth != null && root.child('config/adminUids').child(auth.uid).exists()",
-      ".write": "auth != null"
+      "$code": {
+        ".write": "(auth != null && root.child('config/adminUids').child(auth.uid).exists()) || (auth != null && root.child('accounts').child($code).child('authUid').val() === auth.uid)"
+      }
     },
     "player_diag": {
       ".read": "auth != null && root.child('config/adminUids').child(auth.uid).exists()",
-      ".write": "auth != null"
+      "$code": {
+        ".read": "(auth != null && root.child('config/adminUids').child(auth.uid).exists()) || (auth != null && root.child('accounts').child($code).child('authUid').val() === auth.uid)",
+        ".write": "(auth != null && root.child('config/adminUids').child(auth.uid).exists()) || (auth != null && root.child('accounts').child($code).child('authUid').val() === auth.uid)"
+      }
     },
     "byReferral": {
       ".read": "auth != null && root.child('config/adminUids').child(auth.uid).exists()",
-      ".write": "auth != null"
+      ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "logs": {
       ".read": "auth != null && root.child('config/adminUids').child(auth.uid).exists()",
-      ".write": "auth != null"
+      ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "devices": {
       ".read": "auth != null && root.child('config/adminUids').child(auth.uid).exists()",
-      ".write": "auth != null"
+      ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "users": {
       ".read": false,
@@ -209,7 +219,7 @@
     },
     "paymentRequests": {
       ".read": "auth != null && root.child('config/adminUids').child(auth.uid).exists()",
-      ".write": "auth != null"
+      ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     }
   }
 }
