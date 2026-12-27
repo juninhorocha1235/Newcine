@@ -1,0 +1,102 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "channels": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "channel_status": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "channel_meta": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "channelsFallback": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "movies": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "series": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "series_eps": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "featured": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "featured_meta": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "epg": { ".read": true, ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || root.child('config/epgBotUids').child(auth.uid).exists())" },
+    "meta": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "movie_info": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "series_info": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "info_meta": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "epg_meta": { ".read": true, ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || root.child('config/epgBotUids').child(auth.uid).exists())" },
+    "cover_cache": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "catalogoMeta": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "catalogoPending": { ".read": true, ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()" },
+    "config": {
+      ".read": false,
+      ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()",
+      "admin": { ".read": false, ".write": false },
+      "adminUids": { ".read": "auth != null && root.child('config/adminUids').child(auth.uid).exists()", ".write": false },
+      "epgBotUids": { ".read": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || root.child('config/epgBotUids').child(auth.uid).exists())", ".write": false },
+      "branding": { ".read": true },
+      "updates": { ".read": true },
+      "apkUrl": { ".read": true },
+      "player": { ".read": true },
+      "access": { ".read": true },
+      "pricing": { ".read": true },
+      "backgrounds": { ".read": true },
+      "splash": { ".read": true },
+      "introVideo": { ".read": true },
+      "pix": { ".read": true },
+      "gasUrl": { ".read": true },
+      "webAppUrl": { ".read": true },
+      "webosUrl": { ".read": true },
+      "iosUrl": { ".read": true },
+      "tizenUrl": { ".read": true },
+      "version": { ".read": true },
+      "testValidityMs": { ".read": true }
+    },
+    "notifications": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
+    },
+    "channel_requests": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "ratings": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "accounts": {
+      ".read": false,
+      ".write": false,
+      "$code": {
+        ".read": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || data.child('authUid').val() === auth.uid || data.child('authUid').val() === null)",
+        ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || data.child('authUid').val() === auth.uid || (data.exists() && data.child('authUid').val() === null && $code === auth.token.email.split('@')[0]) || (!data.exists() && $code === auth.token.email.split('@')[0]))",
+        "code": { ".read": true, ".write": false },
+        "status": { ".read": true, ".write": false },
+        "blocked": { ".read": true, ".write": false },
+        "devices": {
+          ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || data.parent().child('authUid').val() === auth.uid)"
+        },
+        "referrals": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        },
+        "screenRequest": {
+          ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || data.parent().child('authUid').val() === auth.uid)"
+        }
+      }
+    },
+    "sessions": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "player_diag": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "byReferral": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "logs": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "devices": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "users": { ".read": false, ".write": false }
+  }
+}
