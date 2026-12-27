@@ -61,7 +61,7 @@
       ".write": false,
       "$code": {
         ".read": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || data.child('authUid').val() === auth.uid || data.child('authUid').val() === null)",
-        ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || data.child('authUid').val() === auth.uid || (data.exists() && data.child('authUid').val() === null && $code === auth.token.email.split('@')[0]) || (!data.exists() && $code === auth.token.email.split('@')[0]))",
+        ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || data.child('authUid').val() === auth.uid || (data.exists() && data.child('authUid').val() === null && auth.token.email === $code + '@newcine.app') || (!data.exists() && auth.token.email === $code + '@newcine.app'))",
         "code": { ".read": true, ".write": false },
         "status": { ".read": true, ".write": false },
         "blocked": { ".read": true, ".write": false },
