@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-26.2" name="nc-build"/>
-<meta content="1.0.33" name="nc-version"/>
+<meta content="2026-12-27.1" name="nc-build"/>
+<meta content="1.0.34" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1130,7 +1130,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var FIREBASE_API_KEY = "AIzaSyDtBLSFYeK6XjTi_RBbagmBP4kaNSghmMM";
   var FIREBASE_AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.33.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.34.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -3914,7 +3914,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         while (1) switch (_context26.n) {
           case 0:
             _context26.n = 1;
-            return readPublic("/channels.json");
+            return readAuth("/channels.json");
           case 1:
             raw = _context26.v;
             state.channels = Object.entries(raw || {}).map(function (_ref4) {
@@ -4087,7 +4087,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             q = "/movies.json?orderBy=" + encodeURIComponent('"$key"') + "&limitToFirst=" + (PAGE + 1);
             if (state.movies.cursor) q += "&startAt=" + encodeURIComponent('"' + state.movies.cursor + '"');
             _context29.n = 4;
-            return readPublic(q);
+            return readAuth(q);
           case 4:
             raw = _context29.v;
             entries = Object.entries(raw || {}).map(function (_ref9) {
@@ -4287,7 +4287,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }
             _context32.p = 7;
             _context32.n = 8;
-            return readPublic("/movies.json");
+            return readAuth("/movies.json");
           case 8:
             raw = _context32.v;
             list = Object.entries(raw || {}).map(function (_ref1) {
@@ -4621,7 +4621,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             raw = null;
             _context36.p = 1;
             _context36.n = 2;
-            return readPublic("/featured.json");
+            return readAuth("/featured.json");
           case 2:
             raw = _context36.v;
             _context36.n = 4;
@@ -4678,7 +4678,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             _context37.p = 2;
             _t36 = state;
             _context37.n = 3;
-            return readPublic("/epg.json");
+            return readAuth("/epg.json");
           case 3:
             _t37 = _context37.v;
             if (_t37) {
@@ -4726,7 +4726,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             statusLoading = true;
             _context38.p = 2;
             _context38.n = 3;
-            return readPublic("/channel_status.json");
+            return readAuth("/channel_status.json");
           case 3:
             raw = _context38.v;
             if (raw) applyStatus(raw);

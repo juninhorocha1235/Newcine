@@ -3,75 +3,75 @@
     ".read": false,
     ".write": false,
     "channels": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "channel_status": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "channel_meta": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "channelsFallback": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "movies": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "series": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "series_eps": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "featured": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "featured_meta": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "epg": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || root.child('config/epgBotUids').child(auth.uid).exists())"
     },
     "meta": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "movie_info": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "series_info": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "info_meta": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "epg_meta": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && (root.child('config/adminUids').child(auth.uid).exists() || root.child('config/epgBotUids').child(auth.uid).exists())"
     },
     "cover_cache": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "catalogoMeta": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "catalogoPending": {
-      ".read": true,
+      ".read": "auth != null",
       ".write": "auth != null && root.child('config/adminUids').child(auth.uid).exists()"
     },
     "config": {
