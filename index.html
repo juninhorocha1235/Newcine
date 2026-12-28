@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-27.1" name="nc-build"/>
-<meta content="1.0.34" name="nc-version"/>
+<meta content="2026-12-28.1" name="nc-build"/>
+<meta content="1.0.35" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1127,10 +1127,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
 
   var DB = "https://testewebapp-br-default-rtdb.firebaseio.com";
   var RESOLVE_VOD = "https://newcine.palhacytuss.workers.dev/api/resolve-vod";
+  var SITE_PROXY = "https://newcine.palhacytuss.workers.dev/api/proxy";
   var FIREBASE_API_KEY = "AIzaSyDtBLSFYeK6XjTi_RBbagmBP4kaNSghmMM";
   var FIREBASE_AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.34.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.35.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -1263,6 +1264,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     hls: null,
     sources: [],
     idx: 0,
+    attempt: 0,
+    firstIdx: 0,
+    pickName: "",
+    lastProgressAt: 0,
+    progressTimer: 0,
     gen: 0,
     watchdog: 0,
     monitor: 0,
@@ -5825,7 +5831,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       live.ok = true;
       live.loading = false;
       live.srcReloads = 0;
+      live.attempt = 0;
+      live.lastProgressAt = Date.now();
       clearTimeout(live.watchdog);
+      srcRemRemember(liveName(), liveUrl());
       setStatus("live");
       showOverlay(false);
       syncLivePlay();
@@ -6232,6 +6241,119 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     selectOffline(c, true);
     toast("“" + c.name + "” saiu do ar.", "err");
   }
+  var LS_SRCREM = "newcine.fonteauto.v1";
+  var srcRemCache = null;
+  function srcRemMap() {
+    if (srcRemCache) return srcRemCache;
+    srcRemCache = {};
+    try {
+      var x = JSON.parse(localStorage.getItem(LS_SRCREM) || "{}");
+      var now = Date.now();
+      if (x && typeof x === "object") {
+        Object.keys(x).forEach(function (k) {
+          var r = x[k];
+          if (!r || !r.u || !r.at || now - Number(r.at) > 5 * 24 * 60 * 60 * 1000) {
+            delete x[k];
+            return;
+          }
+          srcRemCache[k] = r;
+        });
+      }
+    } catch (e) {
+      srcRemCache = {};
+    }
+    return srcRemCache;
+  }
+  function srcRemRemember(name, url) {
+    if (!name || !url) return;
+    var m = srcRemMap();
+    if (m[name] && m[name].u === url) return;
+    m[name] = { u: String(url), at: Date.now() };
+    var ks = Object.keys(m);
+    if (ks.length > 400) {
+      ks.sort(function (a, b) { return (m[a].at || 0) - (m[b].at || 0); });
+      ks.slice(0, ks.length - 250).forEach(function (k) { delete m[k]; });
+    }
+    try { localStorage.setItem(LS_SRCREM, JSON.stringify(m)); } catch (e) {}
+  }
+  function srcRemGet(name) {
+    if (!name) return "";
+    var r = srcRemMap()[name];
+    return r && r.u || "";
+  }
+  function liveRetrySame() {
+    if (live.attempt < 2) {
+      live.attempt++;
+      return true;
+    }
+    live.attempt = 0;
+    return false;
+  }
+  function fetchRecover(url, gen) {
+    // Recupera a MESMA fonte (modelo Saimo): retoma o buffer sem trocar de URL.
+    // So avanca para a proxima fonte quando as tentativas na mesma se esgotam.
+    try {
+      if (live.external || gen !== live.gen) return;
+      live.lastProgressAt = Date.now();
+      diagEvent("live", {
+        event: "stall",
+        name: liveName(),
+        id: liveId(),
+        url: url,
+        protocol: diagProtocol(url),
+        codec: diagCodec(url),
+        error: "Retomando a mesma fonte",
+        srcIndex: live.idx + 1
+      });
+      if (!liveRetrySame()) {
+        live.attempt = 0;
+        nextSource();
+        return;
+      }
+      var v = live.video;
+      if (live.hls) {
+        try { live.hls.startLoad(-1); } catch (e) {}
+        try { if (v) v.play().catch(function () {}); } catch (e) {}
+      } else if (v) {
+        try { v.load(); } catch (e) {}
+        try { v.play().catch(function () {}); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  function armLiveWatch(gen, url) {
+    clearInterval(live.progressTimer);
+    live.lastProgressAt = Date.now();
+    var prevT = 0;
+    live.progressTimer = setInterval(function () {
+      if (gen !== live.gen || live.external) {
+        clearInterval(live.progressTimer);
+        live.progressTimer = 0;
+        return;
+      }
+      var v = live.video;
+      if (!v || v.paused || document.hidden) return;
+      var ct = v.currentTime || 0;
+      if (live.ok && v.readyState >= 2 && ct > prevT + 0.2) {
+        prevT = ct;
+        live.lastProgressAt = Date.now();
+        live.attempt = 0;
+        return;
+      }
+      if (live.ok && Date.now() - live.lastProgressAt >= 25000) {
+        fetchRecover(url, gen);
+      }
+    }, 2000);
+  }
+  function setLiveSpinner(txt) {
+    var empty = $("#stageEmpty");
+    if (empty) {
+      if (txt) {
+        empty.textContent = txt;
+        empty.classList.remove("hidden");
+      } else empty.classList.add("hidden");
+    }
+    showOverlay(true);
+  }
   function startChannel(c, silent) {
     if (c.online === false) {
       diagAct("offline", {
@@ -6273,10 +6395,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var autoList = pickLiveSources(c, true);
     live.autoUrl = autoList[0] || "";
     live.sources = pickLiveSources(c);
-    live.idx = 0;
+    live.pickName = (c && c.name || "").toLowerCase();
+    live.firstIdx = 0;
+    live.attempt = 0;
+    // Entrada rapida (modelo Saimo): sem preflight bloqueante antes do play.
+    // Retoma a ultima fonte que tocou neste canal antes da lista automatica.
+    var remUrl = srcRemGet(c.name);
+    if (remUrl && live.sources.indexOf(remUrl) > 0) {
+      live.firstIdx = live.sources.indexOf(remUrl);
+    }
+    live.idx = live.firstIdx;
     var lpick = srcPickAllowed() ? srcPickGet(livePickKey(c && c.id), true) : null;
     if (lpick && lpick.url && live.sources.indexOf(lpick.url) > 0) {
       live.sources = [lpick.url].concat(live.sources.filter(function (u) { return u !== lpick.url; }));
+      live.firstIdx = 0;
     }
     live.srcReloads = 0;
     live.srcReloaded = false;
@@ -6286,20 +6418,26 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     live.channelAt = Date.now();
     live.startedAt = live.channelAt;
     live.manualPick = lpick && lpick.url || "";
+    live.lastGood = 0;
+    live.lastProgressAt = 0;
+    live.pickedAuto = "";
     showOverlay(true);
+    setLiveSpinner("Carregando canal…");
     trySource();
     if (!live.sources.length) {
       showOverlay(false);
       toast("Este canal só tem fonte DASH (.mpd), não suportada no navegador.", "err");
       return;
     }
-    // O pré-teste roda depois que a fonte principal já está tocando (ou após 4s),
-    // para não disputar rede com o primeiro segmento nem atrasar o play.
+    // Pre-teste em segundo plano, sem disputar banda com o primeiro segmento
+    // nem reiniciar um canal que ja esta tocando (modelo Saimo: toca direto).
     var probeId = ++liveProbeSeq;
     var liveContext = { name: c.name || "", id: c.id || "" };
     clearTimeout(live.prefetchTimer);
     live.prefetchTimer = setTimeout(function () {
       if (probeId !== liveProbeSeq || state.currentChannel !== c || state.route !== "live") return;
+      var vv = live.video;
+      if (live.ok && vv && !vv.paused && vv.readyState >= 2) return;
       var cur0 = live.sources[live.idx];
       var rest = live.sources.filter(function (u) {
         return u !== cur0;
@@ -6312,15 +6450,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         live.sources = [cur].concat(ordered.filter(function (u) {
           return u !== cur;
         }));
-        // Não reiniciar um canal que já está tocando: o pré-teste só precisa
-        // corrigir a ordem dos próximos fallbacks. Reiniciar aqui derrubava o
-        // play estável (tela preta por alguns segundos) a cada 4s.
         var v = live.video;
         var playing = !!(live.ok && v && !v.paused && v.readyState >= 2);
         if (playing) return;
-        if (srcPickAllowed() && srcPickGet(livePickKey(c && c.id))) return;
-        // Ainda sem imagem: se o pré-teste achou uma fonte melhor (ex.: H.264
-        // confirmada/cloudfront) que a atual (lixe/HEVC), troca agora.
+        if (srcPickAllowed() && srcPickGet(livePickKey(c && c.id), true)) return;
         var rank = function (u) {
           var cm = codecMap();
           if (cm[u] === "h264") return 0;
@@ -6338,6 +6471,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           return u !== best && u !== cur;
         }));
         live.idx = 0;
+        live.attempt = 0;
+        live.firstIdx = 0;
         live.srcReloads = 0;
         trySource();
       });
@@ -6687,56 +6822,52 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       capLevelToPlayerSize: true,
       startLevel: -1,
       startFragPrefetch: true,
-      backBufferLength: isLive ? 15 : 30,
-      maxBufferLength: isLive ? 12 : 20,
-      maxMaxBufferLength: isLive ? 20 : 32,
-      maxBufferSize: 32 * 1000 * 1000,
-      manifestLoadingTimeOut: isLive ? 6000 : 9000,
-      manifestLoadingMaxRetry: isLive ? 2 : 3,
+      backBufferLength: isLive ? 90 : 30,
+      maxBufferLength: isLive ? 30 : 20,
+      maxMaxBufferLength: isLive ? 60 : 32,
+      maxBufferSize: isLive ? 60 * 1000 * 1000 : 32 * 1000 * 1000,
+      manifestLoadingTimeOut: isLive ? 12000 : 9000,
+      manifestLoadingMaxRetry: isLive ? 3 : 3,
       manifestLoadingRetryDelay: 400,
-      levelLoadingTimeOut: isLive ? 6000 : 9000,
-      levelLoadingMaxRetry: isLive ? 2 : 4,
+      levelLoadingTimeOut: isLive ? 12000 : 9000,
+      levelLoadingMaxRetry: isLive ? 3 : 4,
       levelLoadingRetryDelay: 400,
-      fragLoadingTimeOut: isLive ? 9000 : 16000,
-      fragLoadingMaxRetry: isLive ? 2 : 4,
-      fragLoadingRetryDelay: isLive ? 400 : 700
+      fragLoadingTimeOut: isLive ? 15000 : 16000,
+      fragLoadingMaxRetry: isLive ? 3 : 4,
+      fragLoadingRetryDelay: isLive ? 500 : 700
     };
     if (legacy) {
-      // SAPHI: preservar o decoder MSE/HLS.js, mas reduzir memória e trabalho de buffer.
+      // SAPHI: preservar o decoder MSE/HLS.js, mas reduzir memoria e trabalho de buffer.
       cfg.enableWorker = false;
       cfg.startLevel = 0;
       cfg.startFragPrefetch = false;
-      cfg.backBufferLength = isLive ? 10 : 16;
-      // Segmentos de 10s/3MB: folga para não esvaziar o buffer a cada troca.
-      cfg.maxBufferLength = isLive ? 20 : 18;
-      cfg.maxMaxBufferLength = isLive ? 32 : 26;
-      cfg.maxBufferSize = 24 * 1000 * 1000;
-      cfg.manifestLoadingTimeOut = isLive ? 6000 : 8000;
+      cfg.backBufferLength = isLive ? 30 : 16;
+      // Segmentos de 10s/3MB: folga para nao esvaziar o buffer a cada troca.
+      cfg.maxBufferLength = isLive ? 30 : 18;
+      cfg.maxMaxBufferLength = isLive ? 50 : 26;
+      cfg.maxBufferSize = isLive ? 40 * 1000 * 1000 : 24 * 1000 * 1000;
+      cfg.manifestLoadingTimeOut = isLive ? 10000 : 8000;
       cfg.manifestLoadingMaxRetry = 2;
-      cfg.levelLoadingTimeOut = isLive ? 6000 : 8000;
+      cfg.levelLoadingTimeOut = isLive ? 10000 : 8000;
       cfg.levelLoadingMaxRetry = 2;
-      cfg.fragLoadingTimeOut = isLive ? 9000 : 12000;
+      cfg.fragLoadingTimeOut = isLive ? 12000 : 12000;
       cfg.fragLoadingMaxRetry = 2;
     }
     if (isLive) {
-      // Inicia mais perto da borda ao vivo: com segmentos de 10s, 1.5 reduz o
-      // tempo até o primeiro quadro sem abrir mão de um segmento de folga.
+      // Ao vivo com inicio rapido (modelo Saimo): ~1.5-2 segmentos de folga,
+      // retomada acelerada quando atrasa e buffer traseiro amplo para nao
+      // derrubar o play em oscilacao de rede.
       cfg.liveSyncDurationCount = legacy ? 2.5 : 1.5;
-      cfg.liveMaxLatencyDurationCount = legacy ? 6 : 4;
-      cfg.maxLiveSyncPlaybackRate = legacy ? 1.1 : 1.04;
+      cfg.liveMaxLatencyDurationCount = legacy ? 6 : 4.5;
+      cfg.maxLiveSyncPlaybackRate = legacy ? 1.06 : 1.04;
+      cfg.liveSyncOnStallIncrease = 1.5;
       cfg.highBufferWatchdogPeriod = legacy ? 3 : 2.5;
-      // Nudge move o currentTime e provoca salto/quadro preto na TV além de
-      // mascarar stall real; uma tentativa curta evita piscadas repetidas.
       cfg.nudgeMaxRetry = 1;
       cfg.nudgeOffset = 0.15;
       cfg.maxBufferHole = legacy ? 0.5 : 0.35;
-      // Canais live com segmentos longos ganham mais folga de buffer.
-      cfg.maxBufferLength = legacy ? 24 : 20;
-      cfg.maxMaxBufferLength = legacy ? 40 : 32;
-      cfg.maxBufferSize = (legacy ? 40 : 32) * 1000 * 1000;
     }
-    // Fontes que exigem Referer/User-Agent (ex.: redecanais) recebem os cabeçalhos
-    // declarados em canais.txt; navegadores ignoram cabeçalhos proibidos, mas
+    // Fontes que exigem Referer/User-Agent (ex.: redecanais) recebem os cabecalhos
+    // declarados em canais.txt; navegadores ignoram cabecalhos proibidos, mas
     // WebViews/players que permitem aplicar o header passam a funcionar.
     cfg.xhrSetup = function (xhr, u) {
       var h = srcHeadersFor(u);
@@ -6754,6 +6885,200 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
     };
     return cfg;
+  }
+  function vodHlsConfig() {
+    // MoviePlayer do Saimo: HLS de filme/serie com lowLatencyMode e loader
+    // com fallback de proxy em vez da configuracao de canal ao vivo.
+    var cfg = {
+      enableWorker: true,
+      lowLatencyMode: true,
+      backBufferLength: 90,
+      startFragPrefetch: true
+    };
+    if (siteProxyEndpointReady()) {
+      var sp = siteProxyLoader();
+      if (sp) cfg.fLoader = sp;
+    }
+    return cfg;
+  }
+  var siteProxyStatus = {};
+  var SITE_PROXY_TTL = 6 * 60 * 60 * 1000;
+  function siteProxyAllowed() {
+    return !!SITE_PROXY && !window.NCDevice;
+  }
+  function siteProxyUrl(url) {
+    if (!url || !siteProxyAllowed()) return "";
+    if (/^\/api\/proxy(\?|#|$)/i.test(url)) return url;
+    return SITE_PROXY + "?url=" + encodeURIComponent(url);
+  }
+  function siteProxyRemember(host, state) {
+    if (!host) return;
+    siteProxyStatus[host] = { e: state, at: Date.now() };
+  }
+  function siteProxyHostState(host) {
+    var rec = siteProxyStatus[host];
+    if (!rec) return "";
+    if (Date.now() - rec.at > SITE_PROXY_TTL) {
+      delete siteProxyStatus[host];
+      return "";
+    }
+    return rec.e;
+  }
+  var siteProxyLoaderClass = null;
+  function siteProxyLoader() {
+    if (siteProxyLoaderClass) return siteProxyLoaderClass;
+    var HlsRef = window.Hls;
+    var Base = HlsRef && HlsRef.DefaultConfig && HlsRef.DefaultConfig.loader;
+    if (!Base) return undefined;
+    function SiteProxyLoader(cfg) {
+      Base.call(this, cfg);
+      this._spInner = null;
+      this._spTimer = 0;
+      this._spAborted = false;
+      this._spHost = "";
+      this._spDone = false;
+      this.stats = {};
+    }
+    SiteProxyLoader.prototype = Object.create(Base.prototype);
+    SiteProxyLoader.prototype.constructor = SiteProxyLoader;
+    SiteProxyLoader.prototype._siteProxyWrap = true;
+    SiteProxyLoader.prototype.getResponseHeader = function (name) {
+      try {
+        if (this._spInner && this._spInner.getResponseHeader) return this._spInner.getResponseHeader(name);
+      } catch (e) {}
+      return Base.prototype.getResponseHeader ? Base.prototype.getResponseHeader.call(this, name) : null;
+    };
+    SiteProxyLoader.prototype.getCacheAge = function () {
+      try {
+        if (this._spInner && this._spInner.getCacheAge) return this._spInner.getCacheAge();
+      } catch (e) {}
+      return Base.prototype.getCacheAge ? Base.prototype.getCacheAge.call(this) : null;
+    };
+    SiteProxyLoader.prototype._spFinish = function () {
+      if (this._spTimer) { clearTimeout(this._spTimer); this._spTimer = 0; }
+      var cur = this._spInner;
+      this._spInner = null;
+      if (cur) {
+        try { cur.abort(); } catch (e) {}
+        try { cur.destroy(); } catch (e) {}
+      }
+    };
+    SiteProxyLoader.prototype.load = function (context, config, callbacks) {
+      var self = this;
+      if (!siteProxyEndpointReady()) {
+        return Base.prototype.load.call(this, context, config, callbacks);
+      }
+      var origUrl = context && context.url || "";
+      var proxied = siteProxyUrl(origUrl);
+      var host = "";
+      try { host = new URL(origUrl).host; } catch (e) {}
+      if (!proxied || !host) {
+        return Base.prototype.load.call(this, context, config, callbacks);
+      }
+      var stHost = siteProxyHostState(host);
+      if (stHost === "fail") {
+        // Host ja falhou em proxy e direto por agora: tenta direto mesmo
+        // assim (pode voltar) sem gastar o dobro de tempo.
+        stHost = "";
+      }
+      var innerCfg = (config || {});
+      this.config = innerCfg;
+      this.context = context;
+      this.callbacks = callbacks;
+      var controller = {
+        abort: function () {
+          self._spAborted = true;
+          self._spFinish();
+          Base.prototype.abort.call(self);
+        },
+        destroy: function () {
+          self._spAborted = true;
+          self._spFinish();
+          Base.prototype.destroy.call(self);
+        }
+      };
+      var attempt = function (url, viaProxy) {
+        if (self._spAborted) return;
+        var inner = new Base(self.config);
+        self._spInner = inner;
+        var ctx = Object.assign({}, context, { url: url });
+        var cfg = Object.assign({}, innerCfg, { maxRetry: viaProxy ? 1 : 0, retryDelay: 0 });
+        var done = false;
+        var timers = viaProxy ? 15000 : 5000;
+        self._spTimer = setTimeout(function () {
+          if (self._spAborted || done) return;
+          done = true;
+          self._spFinish();
+          if (viaProxy) {
+            if (callbacks && callbacks.onTimeout) callbacks.onTimeout(self.stats || {}, ctx, controller);
+          } else {
+            attempt(proxied, true);
+          }
+        }, timers);
+        inner.load(ctx, cfg, {
+          onSuccess: function (response, stats, ctx2, networkDetails) {
+            if (done) return;
+            var data = response && response.data;
+            if (!viaProxy && data && typeof data.byteLength === "number" && data.byteLength > 0) {
+              var first = new Uint8Array(data, 0, 1)[0];
+              if (first === 60 || first === 123) {
+                done = true;
+                if (self._spTimer) { clearTimeout(self._spTimer); self._spTimer = 0; }
+                self._spFinish();
+                attempt(proxied, true);
+                return;
+              }
+            }
+            if (self._spAborted) return;
+            done = true;
+            if (self._spTimer) { clearTimeout(self._spTimer); self._spTimer = 0; }
+            self._spFinish();
+            if (!viaProxy) siteProxyRemember(host, "ok");
+            if (viaProxy) {
+              siteProxyRemember(host, "proxy");
+              try {
+                if (response && typeof response === "object") response.url = origUrl;
+              } catch (e) {}
+            }
+            self._spInner = null;
+            self.stats = stats;
+            if (callbacks && callbacks.onSuccess) callbacks.onSuccess(response, stats, ctx2, networkDetails);
+          },
+          onError: function (err, ctx2, net, stats) {
+            if (self._spAborted || done) return;
+            done = true;
+            if (self._spTimer) { clearTimeout(self._spTimer); self._spTimer = 0; }
+            self._spFinish();
+            if (!viaProxy) {
+              attempt(proxied, true);
+              return;
+            }
+            if (viaProxy) siteProxyRemember(host, "proxy");
+            if (callbacks && callbacks.onError) callbacks.onError(err, ctx2, net, stats);
+          },
+          onTimeout: function (_stats, _ctx) {
+            if (self._spAborted || done) return;
+            done = true;
+            if (self._spTimer) { clearTimeout(self._spTimer); self._spTimer = 0; }
+            self._spFinish();
+            if (!viaProxy && !self._spAborted) {
+              attempt(proxied, true);
+              return;
+            }
+            if (callbacks && callbacks.onTimeout) callbacks.onTimeout(_stats, ctx, controller);
+          },
+          onAbort: function (stats, ctx2, net) {
+            if (callbacks && callbacks.onAbort) callbacks.onAbort(stats, ctx2, net);
+          },
+          onProgress: callbacks && callbacks.onProgress ? function (stats, ctx2, data, net) {
+            callbacks.onProgress(stats, ctx2, data, net);
+          } : undefined
+        });
+      };
+      if (stHost === "proxy") attempt(proxied, true);else attempt(origUrl, false);
+    };
+    siteProxyLoaderClass = SiteProxyLoader;
+    return SiteProxyLoader;
   }
   function preferNativeHls(v, url) {
     try {
@@ -6940,6 +7265,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     };
     v.onerror = fail;
     playSafe(v);
+    armLiveWatch(gen, url);
     armFrameProbe(v, gen, url, function () {
       if (gen !== live.gen) return;
       clearTimeout(live.nativeTimer);
@@ -6969,7 +7295,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return false;
   }
   function attachHlsJs(v, url, gen) {
-    var hls = new window.Hls(hlsTuned(true));
+    var lcfg = hlsTuned(true);
+    if (siteProxyAllowed() && siteProxyEndpointReady()) {
+      var sp = siteProxyLoader();
+      if (sp) {
+        lcfg.loader = sp;
+        lcfg.fLoader = sp;
+      }
+    }
+    var hls = new window.Hls(lcfg);
     live.hls = hls;
     attachNetKbps(hls, "live");
     var netTries = 0,
@@ -7023,6 +7357,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       armFrameProbe(v, gen, url, function () {
         if (gen !== live.gen) return;
         live.noVideoSignal = true;
+        if (liveRetrySame()) {
+          try { hls.startLoad(-1); } catch (e2) {}
+          return;
+        }
         if (live.idx + 1 < live.sources.length) nextSource();else toNative();
       });
     });
@@ -7145,6 +7483,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       toNative();
     }
+    armLiveWatch(gen, url);
     hls.attachMedia(v);
     return hls;
   }
@@ -7297,7 +7636,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 if (isHls && live.hevcConfirmed) showHevcUnsupported();else nextSource();
               });
             }
-            var stallMs = isLegacyUi() ? 14000 : 16000;
+            var stallMs = isLegacyUi() ? 14000 : 12000;
             live.watchdog = setTimeout(function () {
               if (live.external) return;
               if (gen !== live.gen || live.ok || v.currentTime >= 0.6) return;
@@ -7311,6 +7650,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 error: "Sem reproducao em " + (stallMs / 1000) + "s",
                 srcIndex: live.idx + 1
               });
+              if (liveRetrySame()) {
+                live.lastProgressAt = Date.now();
+                trySource();
+                return;
+              }
+              live.attempt = 0;
               if (live.idx + 1 < live.sources.length) {
                 nextSource();
                 return;
@@ -7407,12 +7752,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         live.srcReloads = 0;
       }
     }
-    if (j >= 0 && (j !== live.idx || n > 1)) {
+    if (!(j >= 0) && n > 1) {
+      // Modelo Saimo: se todas as fontes parecem ruins, cicla pela proxima.
+      j = (live.idx + 1) % n;
+    }
+    if (j >= 0) {
       if (live.manualPick && live.sources[live.idx] === live.manualPick && !live.manualWarned) {
         live.manualWarned = true;
         toast("A fonte escolhida não tocou. Tentando outra.", "err");
       }
       live.idx = j;
+      live.attempt = 0;
       live.srcReloads = 0;
       trySource();
     } else {
@@ -7466,24 +7816,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
       // Alguns canais HLS entregam segmentos longos (10s). Não reiniciar a fonte
       // por pausas curtas; só age após ~2 intervalos sem avanço real.
-      if (Date.now() - lastProg < 12000) return;
+      // Modelo Saimo: imagem parada > 25s tenta recuperar na MESMA fonte; só
+      // avanca para outra quando as tentativas na mesma se esgotam.
+      if (Date.now() - lastProg < 25000) return;
       lastProg = Date.now();
       tries++;
       showOverlay(true);
-      if (live.hls) {
-        try {
-          live.hls.startLoad(-1);
-        } catch (e) {
-          try { live.hls.startLoad(); } catch (e2) {}
-        }
-      } else {
-        try { v.play().catch(function () {}); } catch (e) {}
-      }
-      if (tries >= 3) {
-        tries = 0;
-        // Avança para outra fonte em vez de reiniciar repetidamente a mesma URL.
-        nextSource();
-      }
+      fetchRecover(live.sources[live.idx] || liveUrl(), live.gen);
     }, 6000);
   }
   function liveStallRecover() {
@@ -7513,6 +7852,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function destroyHls() {
     clearTimeout(live.nativeTimer);
+    clearTimeout(live.watchdog);
+    clearInterval(live.progressTimer);
+    live.progressTimer = 0;
     clearInterval(live.vcTimer);
     live.vcTimer = 0;
     stopNetKbps("live");
@@ -8630,7 +8972,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }, isLegacyUi() ? 18000 : 14000);
             isHls = /\.m3u8(\?|#|$)/i.test(url) || /m3u8/i.test(url) || /\.txt(\?|#|$)/i.test(url);
             if (isHls && window.Hls && window.Hls.isSupported()) {
-              var vodCfg = hlsTuned(false);
+              var vodCfg = Object.assign({}, hlsTuned(false), vodHlsConfig());
+              if (vodCfg.fLoader === undefined) delete vodCfg.fLoader;
+              if (siteProxyAllowed() && siteProxyEndpointReady()) {
+                var vsp = siteProxyLoader();
+                if (vsp) {
+                  vodCfg.loader = vsp;
+                  vodCfg.fLoader = vsp;
+                }
+              }
               if (vod.startAt > 0) vodCfg.startPosition = vod.startAt;
               hls = new window.Hls(vodCfg);
               vod.hls = hls;
@@ -11437,6 +11787,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }));
     return _startApp.apply(this, arguments);
   }
+  var proxyProbeDone = false;
+  function probeProxyEndpoint() {
+    if (proxyProbeDone || !SITE_PROXY) return;
+    proxyProbeDone = true;
+    try {
+      fetch(SITE_PROXY + "?url=" + encodeURIComponent("https://example.com/"), { cache: "no-store" })
+        .then(function (r) { siteProxyStatus.__endpoint = { e: r && !r.ok && (r.status === 404 || r.status === 405) ? "off" : "on", at: Date.now() }; })
+        .catch(function () { siteProxyStatus.__endpoint = { e: "off", at: Date.now() }; });
+    } catch (e) {}
+  }
+  function siteProxyEndpointReady() {
+    return !!(SITE_PROXY && !window.NCDevice && (!siteProxyStatus.__endpoint || siteProxyStatus.__endpoint.e !== "off"));
+  }
   function boot() {
     return _boot.apply(this, arguments);
   }
@@ -11463,6 +11826,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }
             loadBranding();
             checkUpdates();
+            probeProxyEndpoint();
             renderAuthUI();
             app.innerHTML = '<div class="empty-state">Carregando…</div>';
             _context62.n = 1;
