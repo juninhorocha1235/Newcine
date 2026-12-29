@@ -362,20 +362,32 @@ async function fetchText(url, timeoutMs = 90000, retries = 2) {
 async function fetchCachedText(url, cacheName, timeoutMs = 90000) {
   const prev = srcGet(cacheName) || {};
   const hasText = typeof prev.text === "string" && prev.text.length > 0;
-  const headers = { "user-agent": UA, accept: "*/*" };
-  if (hasText && prev.etag) headers["if-none-match"] = prev.etag;
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    let r = await fetch(url, { headers, signal: ctrl.signal });
-    if (r.status === 304 && hasText) return { text: prev.text, hash: prev.hash || hashText(prev.text), notModified: true };
-    if (r.status === 304 && !hasText) r = await fetch(url, { headers: { "user-agent": UA, accept: "*/*" }, signal: ctrl.signal });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const text = await r.text();
-    const hash = hashText(text);
-    srcPut(cacheName, { etag: r.headers.get("etag") || "", hash, url, at: Date.now(), text });
-    return { text, hash, notModified: !!(hasText && prev.hash && prev.hash === hash) };
-  } finally { clearTimeout(t); }
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const headers = { "user-agent": UA, accept: "*/*" };
+    if (hasText && prev.etag) headers["if-none-match"] = prev.etag;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const r = await fetch(url, { headers, signal: ctrl.signal });
+      if (r.status === 304 && hasText) return { text: prev.text, hash: prev.hash || hashText(prev.text), notModified: true };
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const ct = r.headers.get("content-type") || "";
+      if (/text\/html/i.test(ct)) throw new Error("resposta HTML inesperada");
+      const text = await r.text();
+      const hash = hashText(text);
+      srcPut(cacheName, { etag: r.headers.get("etag") || "", hash, url, at: Date.now(), text });
+      return { text, hash, notModified: !!(hasText && prev.hash && prev.hash === hash) };
+    } catch (e) {
+      lastErr = e;
+      if (attempt === 0) await sleep(800);
+    } finally { clearTimeout(t); }
+  }
+  if (hasText) {
+    log("aviso: " + cacheName + ": " + (lastErr && lastErr.message) + " -> usando cache local (" + Math.round(prev.text.length / 1024) + " KB)");
+    return { text: prev.text, hash: prev.hash || hashText(prev.text), notModified: true, fromCache: true };
+  }
+  throw new Error("fetch falhou " + url + ": " + (lastErr && lastErr.message));
 }
 
 async function getJSON(pathAndQuery, timeoutMs = 30000) {
@@ -433,7 +445,8 @@ async function loadFichas() {
   // formato: tipo\ttitulo\tid\tposter\tgeneros  (capa base definida na linha "capa: ...")
   const map = new Map();
   try {
-    const text = await fetchText(FILMES_BASE + "fichas.txt", 90000);
+    const got = await fetchCachedText(FILMES_BASE + "fichas.txt", "fichas", 30000);
+    const text = got.text;
     let capaBase = "";
     for (const raw of text.split(/\r?\n/)) {
       const line = raw;
@@ -460,7 +473,8 @@ async function loadFichas() {
 async function loadGeneros() {
   const map = new Map();
   try {
-    const text = await fetchText(FILMES_BASE + "generos.txt", 90000);
+    const got = await fetchCachedText(FILMES_BASE + "generos.txt", "generos", 30000);
+    const text = got.text;
     for (const raw of text.split(/\r?\n/)) {
       if (!raw.trim() || raw.startsWith("#")) continue;
       const p = raw.split("\t");
@@ -1546,6 +1560,7 @@ async function reconcileCatalog(opts) {
 async function syncCanais() {
   log("canais: baixando", CANAIS_URL);
   const got = await fetchCachedText(CANAIS_URL, "canais");
+  if (got.fromCache) log("canais: fonte fora do ar, validando com lista em cache");
   const blocks = parseCanais(got.text);
   if (!blocks.length) throw new Error("lista de canais vazia");
   if (DRY) { log("[dry] canais parseados:", blocks.length); return { added: 0, changed: 0, removed: 0 }; }
@@ -2146,11 +2161,19 @@ async function runAll() {
     log("concluido em", ((Date.now() - started) / 1000).toFixed(1) + "s");
     return;
   }
-  const indice = parseIndice(await fetchText(FILMES_BASE + "indice.txt"));
-  log("indice: bases", Object.keys(indice.bases).length, "| letras", indice.letters.length);
+  let indice = null;
+  let wantMovies = !SERIES_ONLY;
+  let wantSeries = !MOVIES_ONLY;
+  try {
+    indice = parseIndice(await fetchText(FILMES_BASE + "indice.txt", 30000, 0));
+    log("indice: bases", Object.keys(indice.bases).length, "| letras", indice.letters.length);
+  } catch (e) {
+    if (MOVIES_ONLY || SERIES_ONLY) throw e;
+    log("aviso: indice de filmes/series indisponivel (" + e.message + ") -> pulando filmes/series neste ciclo");
+    wantMovies = false;
+    wantSeries = false;
+  }
 
-  const wantMovies = !SERIES_ONLY;
-  const wantSeries = !MOVIES_ONLY;
   const fichas = (wantMovies || wantSeries) ? await loadFichas() : new Map();
   const generos = (wantMovies || wantSeries) ? await loadGeneros() : new Map();
   log("fichas:", fichas.size, "| generos:", generos.size);

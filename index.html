@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-28.1" name="nc-build"/>
-<meta content="1.0.35" name="nc-version"/>
+<meta content="2026-12-29.1" name="nc-build"/>
+<meta content="1.0.36" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1131,7 +1131,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var FIREBASE_API_KEY = "AIzaSyDtBLSFYeK6XjTi_RBbagmBP4kaNSghmMM";
   var FIREBASE_AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.35.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.36.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -5837,6 +5837,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       srcRemRemember(liveName(), liveUrl());
       setStatus("live");
       showOverlay(false);
+      var emptyStage = $("#stageEmpty");
+      if (emptyStage) emptyStage.classList.add("hidden");
       syncLivePlay();
       sizeLiveStage();
       ensureLiveVideoVisible(v);
@@ -7811,7 +7813,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         lastT = nowT;
         lastProg = Date.now();
         tries = 0;
-        if (v.readyState >= 2) showOverlay(false);
+        if (v.readyState >= 2) { showOverlay(false); var e0 = $("#stageEmpty"); if (e0) e0.classList.add("hidden"); }
         return;
       }
       // Alguns canais HLS entregam segmentos longos (10s). Não reiniciar a fonte
@@ -7842,7 +7844,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       v.play().catch(function () {});
     } catch (e) {}
     setTimeout(function () {
-      if (live.video === v && !v.paused && v.currentTime > 0 && v.readyState >= 2) showOverlay(false);
+      if (live.video === v && !v.paused && v.currentTime > 0 && v.readyState >= 2) { showOverlay(false); var e1 = $("#stageEmpty"); if (e1) e1.classList.add("hidden"); }
     }, 2500);
   }
   function liveStallReload() {
