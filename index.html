@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-29.1" name="nc-build"/>
-<meta content="1.0.36" name="nc-version"/>
+<meta content="2026-12-29.2" name="nc-build"/>
+<meta content="1.0.37" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -317,7 +317,6 @@
   .lui.show{opacity:1}
   .lui-top,.lui-bottom{position:relative;z-index:1;pointer-events:none}
    .lui.show .lui-top button,.lui.show .lui-bottom button,.lui.show .lui-top input,.lui.show .lui-bottom input,.lui.show .lui-top .live-badge{pointer-events:auto}
-   .stage-card.expanded .lui-top button,.stage-card.expanded .lui-bottom button,.stage-card.expanded .lui-top input,.stage-card.expanded .lui-bottom input{pointer-events:auto}
   .lui:before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.7),transparent 30%);z-index:-1}
   .lui-top{display:flex;align-items:center;gap:10px;padding:14px 16px}
   .lui-top svg,.lui-bottom svg{width:21px;height:21px}
@@ -1131,7 +1130,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var FIREBASE_API_KEY = "AIzaSyDtBLSFYeK6XjTi_RBbagmBP4kaNSghmMM";
   var FIREBASE_AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.36.apk";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.37.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -1282,6 +1281,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     channelAt: 0,
     srcReloads: 0,
     srcReloaded: false,
+    startTimer: 0,
     prefetchTimer: 0,
     vcTimer: 0,
     external: false,
@@ -5834,6 +5834,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       live.attempt = 0;
       live.lastProgressAt = Date.now();
       clearTimeout(live.watchdog);
+      clearTimeout(live.startTimer);
+      live.startTimer = 0;
       srcRemRemember(liveName(), liveUrl());
       setStatus("live");
       showOverlay(false);
@@ -6419,6 +6421,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     live.noVideoChecked = false;
     live.channelAt = Date.now();
     live.startedAt = live.channelAt;
+    clearTimeout(live.startTimer);
+    live.startTimer = 0;
     live.manualPick = lpick && lpick.url || "";
     live.lastGood = 0;
     live.lastProgressAt = 0;
@@ -6458,12 +6462,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         if (srcPickAllowed() && srcPickGet(livePickKey(c && c.id), true)) return;
         var rank = function (u) {
           var cm = codecMap();
+          if (isDeadSrcUrl(u)) return 6;
           if (cm[u] === "h264") return 0;
           if (/live\.lixe\.net/i.test(u)) return 2;
           if (cm[u] === "bad" || cm[u] === "hevc") return 4;
           return 1;
         };
-        var good = (results || []).filter(function (r) { return r.status !== "fail"; }).sort(function (a, b) {
+        var good = (results || []).filter(function (r) { return r.status !== "fail" && !isDeadSrcUrl(r.url); }).sort(function (a, b) {
           return rank(a.url) - rank(b.url) || (a.status === "ok" ? 0 : 1) - (b.status === "ok" ? 0 : 1);
         });
         if (!good.length) return;
@@ -6616,10 +6621,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (k === "h264") return '<span class="stag">H264</span>';
     return "";
   }
+  function isDeadSrcUrl(u) {
+    return /error\.txt(\?|#|$)/i.test(String(u || ""));
+  }
   function srcLabel(u, i) {
     var s = String(u || "");
     var kind = "";
-    if (/\.m3u8(\?|#|$)|error\.txt(\?|#|$)/i.test(s)) kind = "HLS";
+    if (/\.m3u8(\?|#|$)/i.test(s)) kind = "HLS";
+    else if (isDeadSrcUrl(s)) kind = "Indisponível";
     else if (/\.mpd(\?|#|$)/i.test(s)) kind = "DASH";
     else if (/\.(mp4|m4v|mkv|webm)(\?|#|$)/i.test(s)) kind = "MP4";
     else if (/^https:\/\//i.test(s)) kind = "HTTPS";
@@ -6725,6 +6734,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       preferred = String(st && (st.playUrl || st.url) || "");
     } catch (e) {}
     if (preferred && raw.indexOf(preferred) < 0) preferred = "";
+    if (preferred && isDeadSrcUrl(preferred)) preferred = "";
     var m = codecMap();
     // O servidor confirma codec lendo o PMT do primeiro segmento. Se ele marcou
     // hevc, não grava a fonte como preferida (playUrl), mas se ainda vier assim
@@ -6766,12 +6776,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     var legacy = isLegacyUi();
     var rankUrl = function rankUrl(u) {
+      if (isDeadSrcUrl(u)) return 9;
       if (preferred && u === preferred) return -1;
       if (u !== preferred && m[u] === "h264") return 0;
       if (m[u] === "hevc") return 5;
       if (m[u] === "bad") return 4;
       if (/live\.lixe\.net/i.test(u)) return legacy ? 5 : 2;
-      if (/error\.txt(\?|#|$)/i.test(u)) return 1;
       return 1;
     };
     return raw.map(function (u, i) { return { u: u, i: i }; }).sort(function (a, b) {
@@ -7284,6 +7294,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function launchNative(url) {
     try {
+      // Player nativo occupy a tela inteira e nao oferece troca de fonte:
+      // so faz sentido em TVs legadas; no APK/WebView moderno o hls.js
+      // continua no player da pagina (com controles e seletor de fontes).
+      if (!isLegacyUi()) return false;
       if (window.NCDevice && typeof NCDevice.playNative === "function") {
         live.external = true;
         clearTimeout(live.watchdog);
@@ -7513,6 +7527,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           case 1:
             gen = ++live.gen;
             clearTimeout(live.watchdog);
+            clearTimeout(live.startTimer);
+            live.startTimer = 0;
             live.ok = false;
             live.loading = true;
             live.nativeTried = false;
@@ -7574,6 +7590,57 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             return _context44.a(2);
           case 9:
             showOverlay(true);
+            if (isDeadSrcUrl(url)) {
+              diagEvent("live", {
+                event: "error",
+                name: liveName(),
+                id: liveId(),
+                url: url,
+                protocol: "hls",
+                codec: diagCodec(url),
+                error: "Fonte indisponivel (error.txt)",
+                srcIndex: live.idx + 1
+              });
+              var nextDeadIdx = -1;
+              for (var dk = 1; dk < live.sources.length; dk++) {
+                var di = (live.idx + dk) % live.sources.length;
+                if (!isDeadSrcUrl(live.sources[di])) { nextDeadIdx = di; break; }
+              }
+              if (nextDeadIdx >= 0) {
+                var deadManual = !!(live.manualPick && live.sources[live.idx] === live.manualPick && !live.manualWarned);
+                if (deadManual) live.manualWarned = true;
+                live.idx = nextDeadIdx;
+                live.attempt = 0;
+                var deadRetry = function deadRetry() {
+                  if (gen === live.gen) trySource();
+                };
+                if (deadManual) {
+                  setTimeout(function () {
+                    if (gen === live.gen) toast("A fonte escolhida não tocou. Tentando outra.", "err");
+                  }, 500);
+                  setTimeout(deadRetry, 700);
+                } else {
+                  deadRetry();
+                }
+                return _context44.a(2);
+              }
+              requestChannelRecheck(state.currentChannel, "playback-failed");
+              showOverlay(false);
+              toast("Canal fora do ar.", "err");
+              var deadEmpty = $("#stageEmpty");
+              if (deadEmpty) {
+                deadEmpty.textContent = "Canal fora do ar. Tentando reconectar automaticamente…";
+                deadEmpty.classList.remove("hidden");
+              }
+              clearTimeout(live.retry);
+              live.retry = setTimeout(function () {
+                if (state.currentChannel && live.video) {
+                  live.idx = 0;
+                  trySource();
+                }
+              }, 8000);
+              return _context44.a(2);
+            }
             isMpd = /\.mpd(\?|#|$)/i.test(url);
             isProgressive = /\.(mp4|m4v|mov|webm|mkv|ogv|ogg)(\?|#|$)/i.test(url);
             // Fontes ao vivo .m3u8 e .js podem servir playlists HLS; a extensão
@@ -7682,6 +7749,49 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               }
               if (live.hevcConfirmed && live.noVideoSignal) showHevcUnsupported();else nextSource();
             }, stallMs);
+            // Limite total de espera ao abrir o canal: se em 45s nenhuma fonte
+            // entregou imagem, desiste e mostra o aviso em vez de ficar em
+            // "Carregando canal…" para sempre (fontes que travam sem erro).
+            if (!live.startTimer) {
+              var bootAt = live.channelAt || Date.now();
+              var bootWait = Math.max(0, 45000 - (Date.now() - bootAt));
+              live.startTimer = setTimeout(function () {
+                live.startTimer = 0;
+                if (gen !== live.gen || live.ok || live.external) return;
+                var bv = live.video;
+                if (bv && (bv.currentTime >= 0.2 || bv.readyState >= 2)) return;
+                diagEvent("live", {
+                  event: "failed",
+                  name: liveName(),
+                  id: liveId(),
+                  url: liveUrl(),
+                  protocol: diagProtocol(liveUrl()),
+                  codec: diagCodec(liveUrl()),
+                  error: "Tempo limite aguardando imagem; nenhuma fonte reproduziu",
+                  srcIndex: live.idx + 1
+                });
+                live.loading = false;
+                try {
+                  if (live.hls) { live.hls.destroy(); live.hls = null; }
+                } catch (err) {}
+                if (bv) { try { bv.pause(); } catch (err) {} }
+                requestChannelRecheck(state.currentChannel, "playback-failed");
+                showOverlay(false);
+                toast("Canal fora do ar.", "err");
+                var be = $("#stageEmpty");
+                if (be) {
+                  be.textContent = "Canal fora do ar. Tentando reconectar automaticamente…";
+                  be.classList.remove("hidden");
+                }
+                clearTimeout(live.retry);
+                live.retry = setTimeout(function () {
+                  if (state.currentChannel && live.video) {
+                    live.idx = 0;
+                    trySource();
+                  }
+                }, 15000);
+              }, bootWait);
+            }
           case 10:
             return _context44.a(2);
         }
@@ -7730,7 +7840,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if (st && st.codec && st.playUrl && (st.codec === "h264" || st.codec === "hevc") && !m[st.playUrl]) {
       m[st.playUrl] = st.codec;
     }
-    var bad = function bad(u) { return m[u] === "bad" || m[u] === "hevc"; };
+    var bad = function bad(u) { return m[u] === "bad" || m[u] === "hevc" || isDeadSrcUrl(u); };
     var n = live.sources.length;
     var j = -1;
     for (var k = 1; k < n; k++) {
@@ -7748,7 +7858,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         clearBadCodecs();
         for (var k2 = 1; k2 < n; k2++) {
           var cand2 = (live.idx + k2) % n;
-          if (live.sources[cand2] !== live.sources[live.idx] && codecMap()[live.sources[cand2]] !== "hevc") { j = cand2; break; }
+          if (live.sources[cand2] !== live.sources[live.idx] && codecMap()[live.sources[cand2]] !== "hevc" && !isDeadSrcUrl(live.sources[cand2])) { j = cand2; break; }
         }
         if (j < 0) j = live.idx;
         live.srcReloads = 0;
@@ -7855,6 +7965,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function destroyHls() {
     clearTimeout(live.nativeTimer);
     clearTimeout(live.watchdog);
+    clearTimeout(live.startTimer);
+    live.startTimer = 0;
     clearInterval(live.progressTimer);
     live.progressTimer = 0;
     clearInterval(live.vcTimer);
@@ -8554,7 +8666,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       };
       var pref = function pref(u) {
         if (/live\.lixe\.net/i.test(u)) return 2;
-        if (/error\.txt(\?|#|$)/i.test(u)) return 1;
+        if (isDeadSrcUrl(u)) return 3;
         return 0;
       };
       var ordered = results.slice().sort(function (a, b) {
@@ -9382,7 +9494,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var chUrl = url || live.autoUrl || live.sources[0] || "";
       if (!url) srcPickSet("", false, lk);
       else srcPickSet(url, true, lk);
-      live.sources = [chUrl].concat(live.sources.filter(function (u) { return u !== chUrl; }));
+      if (!url && ch) {
+        var allSrc = pickLiveSources(ch, true);
+        live.sources = allSrc.concat(live.sources.filter(function (u) { return allSrc.indexOf(u) < 0; }));
+      } else {
+        live.sources = [chUrl].concat(live.sources.filter(function (u) { return u !== chUrl; }));
+      }
       live.idx = 0;
       live.srcReloads = 0;
       live.srcReloaded = false;
@@ -9391,9 +9508,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       live.noVideoChecked = false;
       live.channelAt = Date.now();
       live.startedAt = live.channelAt;
+      clearTimeout(live.startTimer);
+      live.startTimer = 0;
       live.manualPick = url || "";
       live.manualWarned = false;
-      if (live.expanded) exitLiveExpand();
       showOverlay(true);
       trySource();
       closeSrcPick(true);
