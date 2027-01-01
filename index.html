@@ -6,8 +6,8 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <title>Newcine</title>
 <meta content="#06070c" name="theme-color"/>
-<meta content="2026-12-29.2" name="nc-build"/>
-<meta content="1.0.37" name="nc-version"/>
+<meta content="2027-01-01.1" name="nc-build"/>
+<meta content="1.0.38" name="nc-version"/>
 <meta content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control"/>
 <meta content="no-cache" http-equiv="Pragma"/>
 <meta content="0" http-equiv="Expires"/>
@@ -1130,7 +1130,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var FIREBASE_API_KEY = "AIzaSyDtBLSFYeK6XjTi_RBbagmBP4kaNSghmMM";
   var FIREBASE_AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:";
   var GITHUB_INDEX = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/index.html";
-  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.37.apk";
+  var GITHUB_NC2 = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/newcine-tv.html";
+  var GITHUB_APK = "https://raw.githubusercontent.com/juninhorocha1235/Newcine/visada-radio-web/NewCine-1.0.38.apk";
   var PAGE = 48;
   var SERIES_PAGE = 60;
   var SEARCH_MAX = 2000;
@@ -1140,6 +1141,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   var LS_RATE = "newcine.ratings.v1";
   var LS_SETTINGS = "newcine.settings.v1";
   var LS_LANDSCAPE = "newcine.landscapeHint";
+  var LS_PLAYER = "newcine.player.v1";
   var LS_SESSION = "newcine.session.v1";
   var LS_CREDS = "newcine.credentials.v1";
   var LS_BRAND = "newcine.branding.v1";
@@ -2643,8 +2645,42 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
     });
   }
+  function stopAllMedia() {
+    try {
+      closePlayer();
+    } catch (e) {}
+    try {
+      destroyLive();
+    } catch (e) {}
+    var pv = document.getElementById("pvVideo");
+    if (pv) {
+      try {
+        pv.pause();
+        pv.removeAttribute("src");
+        pv.load();
+      } catch (e) {}
+    }
+    var lv = document.getElementById("liveVideo");
+    if (lv) {
+      try {
+        lv.pause();
+        lv.removeAttribute("src");
+        lv.load();
+      } catch (e) {}
+    }
+    var lv2 = live.video;
+    if (lv2) {
+      try {
+        lv2.pause();
+      } catch (e) {}
+    }
+    live.ok = false;
+    live.loading = false;
+    live.sources = [];
+  }
   function showLogin(msg) {
     state.authReady = true;
+    stopAllMedia();
     live.expanded = false;
     hideEntry();
     hideNickSetup();
@@ -3623,6 +3659,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function logout() {
     stopHeartbeat();
     stopNotifications();
+    stopAllMedia();
     clearSession();
     authClearTokens();
     state.account = null;
@@ -10177,7 +10214,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       conta: '<div class="cfgsec-h"><h3>Conta</h3><span class="sp"></span><span class="ubadge ' + st.key + '">' + esc(st.label) + '</span></div>' + '<div class="cfgkv"><span>Nome</span><b>' + esc(a.name || "Assinante") + '</b></div>' + '<div class="cfgkv"><span>Código</span><b>' + esc(a.code) + '</b></div>' + '<div class="cfgkv"><span>Validade</span><b>' + esc(a.expiresAt ? fmtDate(a.expiresAt) : "—") + '</b></div>' + '<div class="cfgkv"><span>Este aparelho</span><b>' + esc(thisNick || "Sem apelido") + '</b></div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="logout">Sair da conta</button></div>',
       dispositivos: '<div class="cfgsec-h"><h3>Meus dispositivos</h3><span class="sp"></span><span class="mut">' + used + ' de ' + limit + '</span></div>' + (devHtml || '<div class="cfg-note">Nenhum dispositivo vinculado.</div>') + '<div class="cfg-note' + (used <= 1 ? " warn" : "") + '">' + (used <= 1 ? "É necessário manter pelo menos 1 aparelho vinculado." : "Ao desvincular um aparelho, a vaga é liberada para outro.") + '</div>',
       telas: '<div class="cfgsec-h"><h3>Telas</h3><span class="sp"></span><span class="mut">' + used + ' em uso</span></div>' + '<div class="cfgkv"><span>Telas contratadas</span><b>' + limit + '</b></div>' + (req ? '<div class="cfg-note warn">Solicitação de <b>' + esc(req.want) + ' telas</b> em análise.</div>' + '<div class="cfg-actions"><button class="btn sm" type="button" data-cfgact="cancel-request">Cancelar solicitação</button></div>' : '<div class="cfg-actions">' + '<button class="btn sm" type="button" data-cfgact="request-more"' + (limit >= MAX_SCREENS ? " disabled" : "") + '>+ Solicitar mais telas</button>' + '<button class="btn sm" type="button" data-cfgact="request-less"' + (limit <= 1 ? " disabled" : "") + '>− Solicitar redução</button>' + '</div><div class="cfg-note">Pedidos de alteração passam pela administração.</div>'),
-      prefs: '<div class="cfgsec-h"><h3>Preferências</h3></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '<label class="cfgrow" for="cfgShowPad"><span><b>Controle visível na tela</b><small>Mostra um controle de setas no canto inferior direito para navegar com o mouse na TV.</small></span><input type="checkbox" id="cfgShowPad" /></label>' + '<label class="cfgrow" for="cfgShowKbps"><span><b>Exibir taxa de download</b><small>Mostra a taxa de rede em KB/s no canto superior direito do player.</small></span><input type="checkbox" id="cfgShowKbps" /></label>' + '<label class="cfgrow" for="cfgManualSource"><span><b>Permitir escolha manual de fonte</b><small>Mostra o botão de fontes no player (TV ao vivo, filmes e séries) para trocar a fonte manualmente.</small></span><input type="checkbox" id="cfgManualSource" /></label>',
+      prefs: '<div class="cfgsec-h"><h3>Preferências</h3></div>' + '<div class="cfgrow"><span><b>Player</b><small>Atualmente: Player NC 1. Toque para alternar para o Player NC 2.</small></span><button class="btn sm" type="button" data-cfgact="player-nc2">Trocar para NC 2</button></div>' + '<label class="cfgrow" for="cfgNotifyBack"><span><b>Notificar quando um canal voltar ao ar</b><small>Aviso na tela quando um canal que estava fora do ar for liberado novamente.</small></span><input type="checkbox" id="cfgNotifyBack" /></label>' + '<label class="cfgrow" for="cfgShowPad"><span><b>Controle visível na tela</b><small>Mostra um controle de setas no canto inferior direito para navegar com o mouse na TV.</small></span><input type="checkbox" id="cfgShowPad" /></label>' + '<label class="cfgrow" for="cfgShowKbps"><span><b>Exibir taxa de download</b><small>Mostra a taxa de rede em KB/s no canto superior direito do player.</small></span><input type="checkbox" id="cfgShowKbps" /></label>' + '<label class="cfgrow" for="cfgManualSource"><span><b>Permitir escolha manual de fonte</b><small>Mostra o botão de fontes no player (TV ao vivo, filmes e séries) para trocar a fonte manualmente.</small></span><input type="checkbox" id="cfgManualSource" /></label>',
       status: '<div class="cfgsec-h"><h3>Status dos canais</h3></div><div class="cfgstat" id="cfgStatus"></div>'
     };
     if (!panels[cfgSection]) cfgSection = "conta";
@@ -10352,6 +10389,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               break;
             }
             stopHeartbeat();
+            stopAllMedia();
             clearSession();
             state.account = null;
             state.appStarted = false;
@@ -10550,7 +10588,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             return onDone;
           }()
         });
-      } else if (act === "unlink") unlinkDevice(dev);else if (act === "request-more") requestScreens(maxScreensOf(state.account) + 1);else if (act === "request-less") requestScreens(maxScreensOf(state.account) - 1);else if (act === "cancel-request") cancelScreenRequest();else if (act === "logout") {
+      } else if (act === "unlink") unlinkDevice(dev);else if (act === "player-nc2") switchPlayer("nc2");else if (act === "request-more") requestScreens(maxScreensOf(state.account) + 1);else if (act === "request-less") requestScreens(maxScreensOf(state.account) - 1);else if (act === "cancel-request") cancelScreenRequest();else if (act === "logout") {
         closeLiveCfg();
         logout();
       }
@@ -11920,7 +11958,67 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function siteProxyEndpointReady() {
     return !!(SITE_PROXY && !window.NCDevice && (!siteProxyStatus.__endpoint || siteProxyStatus.__endpoint.e !== "off"));
   }
+  function currentPlayerPref() {
+    try {
+      return localStorage.getItem(LS_PLAYER) === "nc2" ? "nc2" : "nc1";
+    } catch (e) {
+      return "nc1";
+    }
+  }
+  function looksLikePlayer(html) {
+    return typeof html === "string" && html.length > 20000 && /<html[\s>]/i.test(html) && /Newcine/i.test(html);
+  }
+  function fetchPlayerHtml(url) {
+    return fetchWithTimeout(url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now(), 15000, {
+      cache: "no-store"
+    }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.text();
+    }).then(function (html) {
+      if (!looksLikePlayer(html)) throw new Error("invalido");
+      return html;
+    });
+  }
+  function applyPlayerHtml(html) {
+    document.open();
+    document.write(html);
+    document.close();
+  }
+  function switchPlayer(target) {
+    try {
+      localStorage.setItem(LS_PLAYER, target === "nc2" ? "nc2" : "nc1");
+    } catch (e) {}
+    if (target !== "nc2") {
+      location.reload();
+      return;
+    }
+    var urls = ["newcine-tv.html", GITHUB_NC2];
+    var tryNext = function (i) {
+      if (i >= urls.length) {
+        toast("Não foi possível abrir o Player NC 2.", "err");
+        return;
+      }
+      fetchPlayerHtml(urls[i]).then(applyPlayerHtml).catch(function () {
+        tryNext(i + 1);
+      });
+    };
+    tryNext(0);
+  }
   function boot() {
+    if (currentPlayerPref() === "nc2") {
+      var urls = ["newcine-tv.html", GITHUB_NC2];
+      var tryNext = function (i) {
+        if (i >= urls.length) {
+          _boot.apply(this, arguments);
+          return;
+        }
+        fetchPlayerHtml(urls[i]).then(applyPlayerHtml).catch(function () {
+          tryNext(i + 1);
+        });
+      };
+      tryNext(0);
+      return;
+    }
     return _boot.apply(this, arguments);
   }
   function _boot() {
